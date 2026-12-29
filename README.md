@@ -13,7 +13,7 @@ A local browser app for editing and creating **classes and items** for *Tactics 
 1. **Launch the studio** — double-click [`Knight of Lodis Mod Studio.cmd`](Knight%20of%20Lodis%20Mod%20Studio.cmd) on Windows, or run `python studio.py` to open `http://127.0.0.1:8790/` in your browser.
 2. **Load your USA ROM** — the studio auto-detects `%APPDATA%\KnightOfLodisRecomp\totkol.gba` or `data\totkol.gba`, or lets you pick/upload a copy. It must be the vanilla USA ROM (SHA-1 `85a46320a31f16f5c6dda27fc094edd078dbe43d`); the ROM is not included.
 3. **Open `ExampleMod` or edit vanilla data** — choose **Open → ExampleMod** (`projects/ExampleMod.json`) to explore a working template with 4 new classes and 8 new items, or edit any vanilla class/item directly.
-4. **Build & Install** — click **Build patch** to validate and generate `out/<name>.ips`, `.bps`, `.gba`, and `.report.txt`, then click **Install into game** to copy the `.ips` into `%APPDATA%\KnightOfLodisRecomp\mod\` (older patches are moved to `mod\disabled\`). Modded runs get their own save files; remove the patch from `mod\` to restore the vanilla game.
+4. **Build & Install** — click **Build patch** to validate and generate `out/<name>.ips`, `.bps`, `.gba`, and `.report.txt`, then click **Install into game** to copy the `.ips` into `%APPDATA%\KnightOfLodisRecomp\mod\` (older patches are moved to `mod\disabled\`). Modded runs get their own save files and save states (`totkol-<code>.sav`, `states-<code>/`); vanilla saves are untouched. Save states are bound to the ROM hash — a vanilla save state won't load on a modded ROM, and a modded one won't load on vanilla. Remove the patch from `mod\` to restore the vanilla game.
 
 ## Features
 
@@ -27,6 +27,7 @@ A local browser app for editing and creating **classes and items** for *Tactics 
 
 - **4 new classes (`60–63`) and 8 new items (`192–199`) max** on the stock 1.5.0 game.
 - **Up to 26 new in-game descriptions** — the class/item description boxes; identical descriptions automatically share one slot. If a 27th unique description is needed, the build stops and asks you to share an existing one.
+- **Description boxes show two lines at a time** — the game's in-shop description box shows only the first two lines of an item's description; Recomp's second-screen card shows the full text (class/item description boxes also show two lines per page).
 - **No custom artwork or sounds** — new classes reuse the Beast Tamer (class 22) mini-sprite on the class-change grid (their actual battle sprite and portrait still come from the template class you pick in **Appearance**); new items use their own slot icon (`192–199`) from the ROM icon archive.
 - **Second-screen overlay name limit** — the last 3 new item slots (`197–199`) show a blank name in Recomp's optional second-screen item box; the game's own shop, menus, and description boxes show them normally.
 - **Shop stock only** — new items are added to shop tiers, not enemy drops, treasures, or crafting recipes.

@@ -19,6 +19,8 @@ No install, no dependencies: Python 3.10+ (standard library only) and a browser;
 ## Known limits (stock 1.5.0)
 
 - **4 new classes (`60–63`) and 8 new items (`192–199`) max** on stock 1.5.0.
+- **Save states are not portable**: modded runs get their own save file and save-state folder (`totkol-<code>.sav`, `states-<code>/`); save states are bound to the ROM hash and don't load across the vanilla and modded ROMs (vanilla save files stay untouched).
+- **In-shop description box shows two lines**: the game's shop box displays only the first two lines of a description; Recomp's second-screen card shows the full text (class/item description boxes likewise show two lines per page).
 - **Up to 26 new in-game descriptions** (identical descriptions share one slot).
 - **Second-screen overlay name limit**: the last 3 new item slots (`197–199`) show a blank name in Recomp's optional second-screen item box; the game's own shop, menus, and description boxes show them normally.
 - **No custom artwork or sounds**: new classes reuse the Beast Tamer (class 22) mini-sprite on the class-change grid (their actual battle sprite and portrait still come from the template class you pick in **Appearance**); new items use their slot icons.

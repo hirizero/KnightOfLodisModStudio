@@ -1189,7 +1189,7 @@ var NAME_OK_CHARS = new Set("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxy
     return '<div class="field' + (cls ? ' ' + cls : '') + '">' +
       '<div class="field-top"><label for="' + id + '">In-game description</label><span class="counter' + (a.badCount ? ' bad' : '') + '" id="' + pre + '-help-counter">' + counter + '</span></div>' +
       body +
-      '<div class="field-help">An in-game description page holds <strong>' + HELP_PAGE_LINES + ' lines</strong>; each line holds up to <strong>' + HELP_MAX_CHARS + '</strong> characters. Blank lines between text are not allowed. Allowed: A–Z, a–z, 0–9, space and <code>. , : \' ( ) + - ~ ! ? &amp; = &quot; …</code></div>' +
+      '<div class="field-help">An in-game description page holds <strong>' + HELP_PAGE_LINES + ' lines</strong>; each line holds up to <strong>' + HELP_MAX_CHARS + '</strong> characters. Blank lines between text are not allowed. Allowed: A–Z, a–z, 0–9, space and <code>. , : \' ( ) + - ~ ! ? &amp; = &quot; …</code> The game\'s in-shop description box shows only the first two lines; Recomp\'s second-screen card shows the full description.</div>' +
       '</div>';
   }
 
