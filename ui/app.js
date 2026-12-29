@@ -52,7 +52,7 @@ var HELP_OK_CHARS = new Set('ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxy
 // Mirror engine._NAME_DEC exactly: A-Z a-z 0-9 space ' -
 var NAME_OK_CHARS = new Set("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 '-");
 
-  var NEW_CLASS_HELP = 'A brand new class. Edit its\nstats and help text below.';
+  var NEW_CLASS_HELP = 'A brand new class. Edit its\nstats and description below.';
   var NEW_ITEM_HELP = 'A brand new item. Edit its stats\nand price to make it your own.';
 
   var TAB_ORDER = ['rom', 'classes', 'items', 'stock', 'build'];
@@ -95,7 +95,7 @@ var NAME_OK_CHARS = new Set("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxy
     var artBit = ' · appearance art class: ' + artName + (art > 0 ? ' (#' + art + ')' : '');
     if (!src) return 'No class-change sprite decoded for this class (only 1, 3, 5, 7, 9, 11, 13, 14, 17, 19, 22 have one).' + artBit;
     if (src.reused) {
-      return 'Grid cell reuses class 22’s sprite — the class-change grid loads eleven chibis; cells past the 11th reuse the last.' + artBit;
+      return 'Grid cell reuses class 22 (Beast Tamer)’s sprite — the game’s class-change grid only caches 11 mini-sprites per tab, so cells past the 11th reuse the last one (battle sprite & portrait still come from Appearance).' + artBit;
     }
     return 'Class sprite · 16×32 — the little figure the class-change grid draws for this class.' + artBit;
   }
@@ -284,7 +284,7 @@ var NAME_OK_CHARS = new Set("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxy
   /** Returns null when the name is fine, otherwise a human-readable problem. */
   function nameProblem(value) {
     var s = value == null ? '' : String(value);
-    if (s.length === 0) return 'Enter a name — the game shows it in lists and help cards.';
+    if (s.length === 0) return 'Enter a name — the game shows it in lists and description boxes.';
     if (s.length > NAME_MAX_CHARS) return 'Name is ' + s.length + ' characters — the game allows ' + NAME_MAX_CHARS + '.';
     var bad = [];
     for (var i = 0; i < s.length; i++) {
@@ -1130,7 +1130,7 @@ var NAME_OK_CHARS = new Set("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxy
       '<span class="counter' + (p ? ' bad' : (name ? ' ok' : '')) + '" id="' + pre + '-name-count">' + name.length + '/' + NAME_MAX_CHARS + '</span></div>' +
       '<input class="input' + (p ? ' invalid' : '') + '" type="text" id="' + id + '" data-edit="' + kind + '" data-path="name" maxlength="' + NAME_MAX_CHARS + '" value="' + esc(name) + '" placeholder="' + esc(placeholder) + '" autocomplete="off" spellcheck="false">' +
       '<div class="field-msg" id="' + pre + '-name-msg"' + (p ? '' : ' hidden') + '>' + esc(p || '') + '</div>' +
-      '<div class="field-help">Max ' + NAME_MAX_CHARS + ' characters. Allowed: A–Z, a–z, 0–9, space, <code>\'</code> and <code>-</code>. Shown in lists and help cards.</div>' +
+      '<div class="field-help">Max ' + NAME_MAX_CHARS + ' characters. Allowed: A–Z, a–z, 0–9, space, <code>\'</code> and <code>-</code>. Shown in lists and description boxes.</div>' +
       '</div>';
   }
 
@@ -1138,7 +1138,7 @@ var NAME_OK_CHARS = new Set("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxy
     var a = helpAnalysisFor(kind, selectedId(kind), text);
     var h = '<div class="line-summary">';
     if (!a.lineCount) {
-      h += '<strong>No help text</strong><span class="sep">·</span>0 lines<span class="sep">·</span>0 pages';
+      h += '<strong>No description</strong><span class="sep">·</span>0 lines<span class="sep">·</span>0 pages';
     } else {
       h += '<strong>' + a.lineCount + ' line' + (a.lineCount === 1 ? '' : 's') + '</strong><span class="sep">·</span><strong>' + a.pages + ' page' + (a.pages === 1 ? '' : 's') + '</strong><span class="sep">·</span>' + HELP_PAGE_LINES + ' lines per page';
     }
@@ -1153,7 +1153,7 @@ var NAME_OK_CHARS = new Set("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxy
       }).join('') + '</div>';
     }
     var probs = [];
-    if (a.emptyText) probs.push('Help text is empty — the game shows a blank help card. Write at least one line.');
+    if (a.emptyText) probs.push('Description is empty — the game shows a blank description box. Write at least one line.');
     a.overlong.forEach(function (l) {
       probs.push('Line ' + l.no + ' is ' + l.len + ' characters — the game fits ' + HELP_MAX_CHARS + ' per line. Shorten it or split it onto the next line.');
     });
@@ -1179,17 +1179,17 @@ var NAME_OK_CHARS = new Set("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxy
     var counter = helpCounterText(kind, text);
     var body;
     if (locked) {
-      body = '<div class="alert warn" style="margin-bottom:2px">This help text uses codes the studio can’t decode, so it is shown read-only. Building keeps the original text.</div>' +
+      body = '<div class="alert warn" style="margin-bottom:2px">This description uses codes the studio can’t decode, so it is shown read-only. Building keeps the original text.</div>' +
         '<textarea class="input help-input mono" id="' + id + '" rows="5" readonly spellcheck="false">' + esc(text) + '</textarea>' +
         '<div class="line-meta" id="' + pre + '-help-meta"><div class="line-summary">Read-only — the original text is kept when building.</div></div>';
     } else {
-      body = '<textarea class="input help-input mono" id="' + id + '" data-edit="' + kind + '" data-path="help" rows="5" spellcheck="false" placeholder="Help text for the in-game help card. One line per row…">' + esc(text) + '</textarea>' +
+      body = '<textarea class="input help-input mono" id="' + id + '" data-edit="' + kind + '" data-path="help" rows="5" spellcheck="false" placeholder="In-game description shown in menus and shops. One line per row…">' + esc(text) + '</textarea>' +
         '<div class="line-meta" id="' + pre + '-help-meta">' + helpMetaHtml(kind, text) + '</div>';
     }
     return '<div class="field' + (cls ? ' ' + cls : '') + '">' +
-      '<div class="field-top"><label for="' + id + '">Help text</label><span class="counter' + (a.badCount ? ' bad' : '') + '" id="' + pre + '-help-counter">' + counter + '</span></div>' +
+      '<div class="field-top"><label for="' + id + '">In-game description</label><span class="counter' + (a.badCount ? ' bad' : '') + '" id="' + pre + '-help-counter">' + counter + '</span></div>' +
       body +
-      '<div class="field-help">A help card page holds <strong>' + HELP_PAGE_LINES + ' lines</strong>; each line holds up to <strong>' + HELP_MAX_CHARS + '</strong> characters. Blank lines between text are not allowed. Allowed: A–Z, a–z, 0–9, space and <code>. , : \' ( ) + - ~ ! ? &amp; = &quot; …</code></div>' +
+      '<div class="field-help">An in-game description page holds <strong>' + HELP_PAGE_LINES + ' lines</strong>; each line holds up to <strong>' + HELP_MAX_CHARS + '</strong> characters. Blank lines between text are not allowed. Allowed: A–Z, a–z, 0–9, space and <code>. , : \' ( ) + - ~ ! ? &amp; = &quot; …</code></div>' +
       '</div>';
   }
 
@@ -1284,7 +1284,7 @@ var NAME_OK_CHARS = new Set("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxy
       var edited = kind === 'class' ? isClassEdited(id, rec) : isItemEdited(id, rec);
       if (edited) out.push('<span class="badge edited" title="Differs from the vanilla data">edited</span>');
     }
-    if (rec && rec.help_editable === false) out.push('<span class="badge strip" title="Help text can’t be decoded, so it is read-only">help locked</span>');
+    if (rec && rec.help_editable === false) out.push('<span class="badge strip" title="Description can’t be decoded, so it is read-only">description locked</span>');
     return out.join('');
   }
 
@@ -1395,7 +1395,7 @@ var NAME_OK_CHARS = new Set("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxy
       '<div class="field-help">Clones the template into slot ' + id + ' and fills in defaults you can edit straight away.</div></div>' +
       '</div>' +
       '<div class="divider"></div>' +
-      '<div class="notice">A new class gets a free <strong>name id</strong> and a new <strong>help id</strong> when the patch is built (assigned in slot order: new classes first, then new items). Identical help texts <strong>share one help id</strong>. The 26 stock spare help ids fill first; if every one is used the build stops and says which entry needs one. Until then they show as <em>assigned at build</em>. On build the class is also added to the class-change grid (14 → 14 + N cells; up to 18 — the game shows 4 columns × 2 rows at a time and scrolls sideways).</div>' +
+      '<div class="notice">A new class gets a free <strong>name slot</strong> and an <strong>in-game description slot</strong> when the patch is built (assigned in slot order: new classes first, then new items). Identical descriptions <strong>share one slot</strong>. The 26 stock spare description slots fill first; if every one is used the build stops and says which entry needs one. Until then they show as <em>assigned at build</em>. On build the class is also added to the class-change grid (14 → 14 + N cells; up to 18 — the game shows 4 columns × 2 rows at a time and scrolls sideways).</div>' +
       '</div>';
   }
 
@@ -1416,8 +1416,8 @@ var NAME_OK_CHARS = new Set("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxy
       actions = '<button type="button" class="btn small" data-action="reset-class" data-slot="' + id + '"' + (canReset ? '' : ' disabled') + ' title="' + esc(title) + '">Reset to vanilla</button>';
     }
     var sub = isNew
-      ? 'Name id &amp; help id assigned at build · template <span class="mono">#' + esc(String(rec.template == null ? '?' : rec.template)) + '</span>'
-      : 'Help id <span class="mono">' + esc(String(rec.help_id == null ? '—' : rec.help_id)) + '</span>' + (variantNote ? ' · <span class="vnote" id="c-variant-note">' + variantNote + '</span>' : '');
+      ? 'Name &amp; description slot assigned at build · template <span class="mono">#' + esc(String(rec.template == null ? '?' : rec.template)) + '</span>'
+      : 'Description slot <span class="mono">' + esc(String(rec.help_id == null ? '—' : rec.help_id)) + '</span>' + (variantNote ? ' · <span class="vnote" id="c-variant-note">' + variantNote + '</span>' : '');
     var variantBadge = fv != null
       ? '<span class="badge variant" id="c-variant-badge" title="' + esc('Female variant of class ' + fv + ' — ' + classDisplayName(fv, classRec(fv)) + '; the class-change grid pairs them in the same column.') + '">female variant</span>'
       : '';
@@ -1764,8 +1764,8 @@ var NAME_OK_CHARS = new Set("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxy
   function itemSubHtml(id, rec) {
     var price = numOr(rec.price, 0);
     var idsPart = (rec && rec.new === true)
-      ? 'Name id &amp; help id assigned at build'
-      : 'Help id <span class="mono">' + esc(String(rec && rec.help_id != null ? rec.help_id : '—')) + '</span>';
+      ? 'Name &amp; description slot assigned at build'
+      : 'Description slot <span class="mono">' + esc(String(rec && rec.help_id != null ? rec.help_id : '—')) + '</span>';
     return idsPart + ' · price <span class="mono">' + esc(fmtNum(price)) + ' G</span>' + (rec && rec.name_is_strip ? ' · strip name' : '');
   }
 
@@ -1820,10 +1820,10 @@ var NAME_OK_CHARS = new Set("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxy
       }) +
       '<div class="field"><span class="field-label">Create</span>' +
       '<button type="button" class="btn primary" data-action="create-item" data-slot="' + id + '">+ Create item</button>' +
-      '<div class="field-help">Clones the template into slot ' + id + ' with price, stats and help text filled in.</div></div>' +
+      '<div class="field-help">Clones the template into slot ' + id + ' with price, stats and description filled in.</div></div>' +
       '</div>' +
       '<div class="divider"></div>' +
-      '<div class="notice">A new item gets a free <strong>name id</strong> and a new <strong>help id</strong> when the patch is built (assigned in slot order: new classes first, then new items). Its icon is the slot’s own picture — item 197 shows icon 197. Help texts that are identical <strong>share one help id</strong> — give several items the exact same help text to need only one help id. There are 26 stock spare help ids; if every one is used the build stops and says which entry needs one. The first nine new names use unused vanilla name ids; any further names get ids 489+ (at build the 830 character-name strings move to the patch tail and their pointer table is retargeted to free the name ids; the recomp’s own name overlay stops at 488 and the game’s own text screens show them). To sell an item in shops, pick a stock tier on the item or add it in the <strong>Shop stock</strong> tab — tier 0 puts it in the first shop (Solea).</div>' +
+      '<div class="notice">A new item gets a free <strong>name slot</strong> and an <strong>in-game description slot</strong> when the patch is built (assigned in slot order: new classes first, then new items). Its icon is the slot’s own picture — item 197 shows icon 197. Descriptions that are identical <strong>share one slot</strong> — give several items the exact same description to need only one. There are 26 stock spare description slots; if every one is used the build stops and says which entry needs one. The first nine new names use unused vanilla name IDs; any further names use extended IDs (489+) — the game’s own shop, menus, and description boxes show them normally, though Recomp’s optional second-screen item box leaves names blank for IDs 489+. To sell an item in shops, pick a stock tier on the item or add it in the <strong>Shop stock</strong> tab — tier 0 puts it in the first shop (Solea).</div>' +
       '</div>';
   }
 
@@ -2335,7 +2335,7 @@ var NAME_OK_CHARS = new Set("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxy
       '<li><strong>Your old saves stay.</strong> The modded game saves separately (<code>totkol-&lt;code&gt;.sav</code>, states in <code>states-&lt;code&gt;/</code>); the stock game’s saves are untouched.</li>' +
       '<li><strong>Save states are not portable.</strong> Stock-ROM states don’t load on the modded ROM and modded-ROM states don’t load on the stock ROM. Ordinary in-game saves work on both.</li>' +
       '<li><strong>To revert:</strong> remove the patch from <code>mod\\</code> (or move it into <code>mod\\disabled\\</code>) and restart the game — the original game is back, unchanged.</li>' +
-      '<li><strong>What you can make:</strong> edit any vanilla class or item, create new classes in the 4 free slots (60–63), add new items in slots 192–199, and rearrange the shop stock. New help texts use the 26 stock spare help ids; identical help texts share one. Each new class and item gets a free name id, and names beyond the first nine extend the name table (ids 489+). Only data bytes change — no instruction is touched.</li>' +
+      '<li><strong>What you can make:</strong> edit any vanilla class or item, create new classes in the 4 free slots (60–63), add new items in slots 192–199, and rearrange the shop stock. New in-game descriptions use the 26 spare description slots; identical descriptions share one. Each new class and item gets a free name ID, and names beyond the first nine use extended IDs (489+). Only data bytes change — no game code is modified.</li>' +
       '</ol>';
   }
 

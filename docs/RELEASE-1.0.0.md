@@ -2,7 +2,7 @@
 
 A local browser app for making **classes and items** for *Tactics Ogre: The Knight of Lodis* (USA ROM) in the stock **Knight of Lodis Recomp 1.5.0**: edit any vanilla class or item, create new ones (up to **4 new classes** and **8 new items**), build a data-only patch (`.ips`/`.bps`), and install it into the game's `mod\` folder.
 
-No install, no dependencies: Python 3.10+ (standard library only) and a browser; everything runs locally on `127.0.0.1`. Your USA ROM is not included (SHA-1 `85a46320a31f16f5c6dda27fc094edd078dbe43d`). Patches are data-only—**no instruction bytes are ever changed**, only data tables and literal pointer words in code pools, so the recompiler's loader accepts them cleanly (`no code touched`).
+No install, no dependencies: Python 3.10+ (standard library only) and a browser; everything runs locally on `127.0.0.1`. Your USA ROM is not included (SHA-1 `85a46320a31f16f5c6dda27fc094edd078dbe43d`). Patches are data-only—**no game code is modified**, only data tables and literal pointer words in code pools, so the recompiler's loader accepts them cleanly (`no code touched`).
 
 ## What's included
 
@@ -14,15 +14,15 @@ No install, no dependencies: Python 3.10+ (standard library only) and a browser;
 ## Verified
 
 - **Automated tests**: `test_engine.py` (16/16, including golden builds), `test_studio_e2e.py` (HTTP API), and `test_ui_playwright.py` (headless Edge/Chromium end-to-end) all pass.
-- **In-game (stock 1.5.0, headless)**: vanilla class/item edits, all 4 new classes in the 18-cell class-change grid (including completing a class change), and all 8 new items in the shop's weapons/armor/accessories tabs with their names, icons, prices, help cards, and a purchase flow were verified.
+- **In-game (stock 1.5.0, headless)**: vanilla class/item edits, all 4 new classes in the 18-cell class-change grid (including completing a class change), and all 8 new items in the shop's weapons/armor/accessories tabs with their names, icons, prices, description boxes, and a purchase flow were verified.
 
 ## Known limits (stock 1.5.0)
 
 - **4 new classes (`60–63`) and 8 new items (`192–199`) max** on stock 1.5.0.
-- **26 spare help IDs** (identical help texts share one ID).
-- **Recomp second-screen item box**: stock 1.5.0's overlay stops at name ID 488, so items using extended IDs (`197–199`) show a blank name there (the game's own shop/dialog/help screens display them normally).
-- **No custom artwork or sounds**: new classes reuse template portraits/palettes and show class 22's cached chibi in the class-change grid; new items use their slot icons.
-- **Unverified**: equipping/battle behavior for new items, the sell tab, tier-2 shop stock, female-tree class changes, Android, and Windows/browser setups other than Windows 11 + Python 3.12 + Edge/Chromium.
+- **Up to 26 new in-game descriptions** (identical descriptions share one slot).
+- **Second-screen overlay name limit**: the last 3 new item slots (`197–199`) show a blank name in Recomp's optional second-screen item box; the game's own shop, menus, and description boxes show them normally.
+- **No custom artwork or sounds**: new classes reuse the Beast Tamer (class 22) mini-sprite on the class-change grid (their actual battle sprite and portrait still come from the template class you pick in **Appearance**); new items use their slot icons.
+- **Unverified**: equipping/battle behavior for new items, the sell tab, higher shop tiers (beyond starting shops), female class-change tree access, Android, and Windows/browser setups other than Windows 11 + Python 3.12 + Edge/Chromium.
 
 ## License and credits
 

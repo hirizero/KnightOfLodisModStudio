@@ -2,7 +2,7 @@
 
 This is the **example / template mod** for Knight of Lodis Mod Studio, built for the stock **Knight of Lodis Recomp 1.5.0** and *Tactics Ogre: The Knight of Lodis* (USA ROM, SHA-1 `85a46320a31f16f5c6dda27fc094edd078dbe43d`).
 
-It adds **4 new playable classes** (slots `60–63`) and **8 new items** (slots `192–199`) without replacing vanilla content. Every change is **data-only**—no instruction bytes are touched—and comes from [`projects/ExampleMod.json`](../projects/ExampleMod.json). Open that project in the studio, edit anything you like, and press **Build patch** to generate your own `.ips`/`.bps`; rebuilding untouched reproduces `NewClassesAndItems.ips` byte for byte.
+It adds **4 new playable classes** (slots `60–63`) and **8 new items** (slots `192–199`) without replacing vanilla content. Every change is **data-only**—no game code is modified—and comes from [`projects/ExampleMod.json`](../projects/ExampleMod.json). Open that project in the studio, edit anything you like, and press **Build patch** to generate your own `.ips`/`.bps`; rebuilding untouched reproduces `NewClassesAndItems.ips` byte for byte.
 
 ## Files
 
@@ -55,21 +55,21 @@ It adds **4 new playable classes** (slots `60–63`) and **8 new items** (slots 
 
 1. Start the studio (`Knight of Lodis Mod Studio.cmd` or `python studio.py` in the repository root).
 2. Choose **Open → ExampleMod**.
-3. Edit names, stats, requirements, prices, help texts, or shop tiers—or rename vanilla classes and items.
+3. Edit names, stats, requirements, prices, in-game descriptions, or shop tiers—or rename vanilla classes and items.
 4. Click **Build patch** and **Install into game** to test your changes in Knight of Lodis Recomp.
 
 ## Verification & Technical Details
 
-- In-game QA on stock 1.5.0 is documented in [`../QA-1.5.0-stock-game.md`](../QA-1.5.0-stock-game.md) (40 headless runs covering class grid/change, shop tabs, help cards, and purchase flow; 24 captures in `screenshots/`).
-- ROM layout, relocated tables (help bank, shop stock, character-name string pool for extended name IDs `489–1318`), and pointer-pool retargeting are documented in [`technical/REV7.md`](technical/REV7.md), [`technical/BUILD.md`](technical/BUILD.md), and [`technical/REPORT.md`](technical/REPORT.md).
+- In-game QA on stock 1.5.0 is documented in [`../QA-1.5.0-stock-game.md`](../QA-1.5.0-stock-game.md) (40 headless runs covering class grid/change, shop tabs, description boxes, and purchase flow; 24 captures in `screenshots/`).
+- ROM layout, relocated tables (description bank, shop stock, character-name string pool for extended name IDs `489–1318`), and pointer-pool retargeting are documented in [`technical/REV7.md`](technical/REV7.md), [`technical/BUILD.md`](technical/BUILD.md), and [`technical/REPORT.md`](technical/REPORT.md).
 
 ## Limits and notes
 
 - **Stock 1.5.0 limits:** max 4 new classes (`60–63`) and 8 new items (`192–199`); USA ROM only (`85a46320…`).
-- **Graphics:** new classes reuse template portraits/palettes and show class 22's cached 16×32 chibi in the class-change grid; new items use their own slot icons (`192–199`).
-- **Recomp second-screen item box:** stock 1.5.0's overlay reads only up to name ID 488, so items `197–199` (name IDs `489–491`) show a blank name in that box (`screenshots/19-recomp-item-box-frost-orb-name-blank.png`). The game's own shop, dialog, and help screens display all names correctly.
-- **Help card truncation:** the game's in-shop HELP box shows the first two lines; the full help text appears in the recomp's second-screen help card.
-- **Not tested in QA:** equipping/battle effects for the new items, selling them, tier-2 shop stock, female-tree class changes, or Android.
+- **Graphics:** new classes reuse the Beast Tamer (class 22) mini-sprite on the class-change grid (their actual battle sprite and portrait still come from the template class you pick in **Appearance**); new items use their own slot icons (`192–199`).
+- **Second-screen overlay name limit:** the last 3 new item slots (`197–199`) show a blank name in Recomp's optional second-screen item box (`screenshots/19-recomp-item-box-frost-orb-name-blank.png`). The game's own shop, menus, and description boxes show all names normally.
+- **Description box truncation:** the game's in-shop description box shows the first two lines; the full description appears in Recomp's second-screen description card.
+- **Not tested in QA:** equipping/battle effects for the new items, selling them, higher shop tiers (beyond starting shops), female class-change tree access, or Android.
 
 ## License
 

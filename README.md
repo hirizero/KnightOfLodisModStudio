@@ -1,6 +1,6 @@
 # Knight of Lodis Mod Studio
 
-A local browser app for editing and creating **classes and items** for *Tactics Ogre: The Knight of Lodis* (USA ROM) in **Knight of Lodis Recomp 1.5.0**. Built with Python 3.10+ (standard library only), it runs locally on `127.0.0.1` and outputs deterministic, data-only `.ips`/`.bps` patches—no instruction bytes are ever changed.
+A local browser app for editing and creating **classes and items** for *Tactics Ogre: The Knight of Lodis* (USA ROM) in **Knight of Lodis Recomp 1.5.0**. Built with Python 3.10+ (standard library only), it runs locally on `127.0.0.1` and outputs deterministic, data-only `.ips`/`.bps` patches—no game code is modified.
 
 ![Knight of Lodis Mod Studio — Classes tab](screenshots/studio-01-classes.png)
 
@@ -17,8 +17,8 @@ A local browser app for editing and creating **classes and items** for *Tactics 
 
 ## Features
 
-- **Classes** — edit player classes `1–22` (with female-variant markers) or create up to 4 new classes in free slots `60–63` from a template. Includes a battle-figure sprite preview where decoded, plus an **Advanced** toggle (sidebar) that reveals all 85 rows and low-level fields (class tree, race, flags, and extra bytes).
-- **Items** — edit vanilla items `0–191` or create up to 8 new items in free slots `192–199` with their own slot icons, prices, stats, resistances, and shared help texts.
+- **Classes** — edit player classes `1–22` (with female-variant markers) or create up to 4 new classes in free slots `60–63` from a template. Includes a class-change sprite preview (for standard male-tree classes), plus an **Advanced** toggle (sidebar) that reveals all 85 rows and low-level fields (class tree, race, flags, and extra bytes).
+- **Items** — edit vanilla items `0–191` or create up to 8 new items in free slots `192–199` with their own slot icons, prices, stats, resistances, and shared in-game descriptions (**In-game description** in the editor).
 - **Shop stock** — configure which vanilla and new items appear across the six shop tiers (tier 0 is stocked in every shop from the start).
 - **Projects** — save and load projects as JSON in `projects/` (with `ExampleMod.json` as the template and automatic autosave after each build).
 - **Build & Install** — strict model validation, deterministic `.ips`/`.bps`/patched ROM output (rebuilding `ExampleMod` untouched reproduces `ExampleMod/NewClassesAndItems.ips` byte for byte), and one-click install into `mod\`.
@@ -26,11 +26,11 @@ A local browser app for editing and creating **classes and items** for *Tactics 
 ## Limits (stock 1.5.0)
 
 - **4 new classes (`60–63`) and 8 new items (`192–199`) max** on the stock 1.5.0 game.
-- **26 spare help IDs** — identical help texts automatically share one ID; if a 27th unique help text is needed, the build stops and asks you to share an existing text.
-- **No custom artwork or sounds** — new classes reuse an existing template appearance and display class 22's cached 16×32 chibi in the class-change grid; new items use their own slot icon (`192–199`) from the ROM icon archive.
-- **Extended name IDs (`489+`)** — the stock 1.5.0 recomp's own second-screen item box stops at name ID 488, so items using extended IDs (e.g., `197–199` in `ExampleMod`) show a blank name in that overlay; the game's own shop, dialog, and help screens display them normally.
+- **Up to 26 new in-game descriptions** — the class/item description boxes; identical descriptions automatically share one slot. If a 27th unique description is needed, the build stops and asks you to share an existing one.
+- **No custom artwork or sounds** — new classes reuse the Beast Tamer (class 22) mini-sprite on the class-change grid (their actual battle sprite and portrait still come from the template class you pick in **Appearance**); new items use their own slot icon (`192–199`) from the ROM icon archive.
+- **Second-screen overlay name limit** — the last 3 new item slots (`197–199`) show a blank name in Recomp's optional second-screen item box; the game's own shop, menus, and description boxes show them normally.
 - **Shop stock only** — new items are added to shop tiers, not enemy drops, treasures, or crafting recipes.
-- **Verification scope** — female-tree access for new classes, equipping/battle behavior, the sell tab, tier-2 shop stock, and Android/other OSes are unverified (set **Class tree** to **Both trees** so any unit can change into a new class; tested on Windows 11 + Python 3.12 + Edge/Chromium).
+- **Verification scope** — female class-change tree access for new classes, equipping/battle behavior, the sell tab, higher shop tiers (beyond starting shops), and Android/other OSes are unverified (set **Class tree** to **Both trees** so any unit can change into a new class; tested on Windows 11 + Python 3.12 + Edge/Chromium).
 - **USA ROM only** — requires a vanilla USA ROM (`85a46320…`); modded base ROMs are refused.
 
 ## Docs & Technical Notes
