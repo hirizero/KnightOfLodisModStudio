@@ -22,10 +22,12 @@ bytes right after the name table.
 - Changed bytes vs base: **67,705** in **2,263** ranges (the range count is inflated
   because zero bytes inside the T1/help/name blobs match the zero tail; the byte count is
   the reliable one — same caveat as rev6).
-- **No instruction/code byte is touched.** The 1.5.0 desktop loader log for the IPS is
+- **No instruction byte is touched.** The build writes data tables and retargets 28 literal
+  pointer words in the code pools (112 B; data the game reads, accepted by the recompiler's code
+  check), so the 1.5.0 desktop loader log for the IPS is
   `IPS patch, 67705 bytes changed, no code touched`.
-- Source of truth: `tools/kol_studio/tests/rev7_model.json`; builder:
-  `tools/kol_studio/engine.py` (`build(rom, model)`). An independent rebuild by the docs
+- Source of truth: `tests/rev7_model.json`; builder:
+  `engine.py` (`build(rom, model)`, at the repository root). An independent rebuild by the docs
   worker in `technical\` (`rev7_report.json`, `make_rev7_report.py`) from the same model produced identical SHA-1s for the
   `.ips`, `.bps` and patched ROM.
 - 1,200-frame headless boot dumps of stock / rev6 / rev7 are byte-identical (sha256
@@ -77,8 +79,11 @@ rev7, in order:
 
 So the name table now has 492 valid entries (ids 0–491); the bytes freed by the pool give
 room for `(0x086254D8 - 0x08623E1C)/4 = 830` extra name pointers in total — 3 used by rev7
-(489–491), **827 still free** (ids 492–1318). The engine keeps the code-name
-`NAME_EXT_IDS = 16` as the maximum number of extra ids a model may declare in one build.
+(489–491), **827 still free** (ids 492–1318). `NAME_EXT_IDS = 830` (`engine.py:118`) is the
+cap: a model may declare up to 830 extended name ids (489..1318) in one build, on top of the
+nine `FREE_NIDS`. The ids cannot run out in practice: at most 285 distinct names can be needed
+in one build (12 new entries + 273 shared-name splits) against 839 available (9 + 830); the
+build would refuse ("no free name id left") only if they ever did.
 
 Engine note (verbatim): *"name ids 489+ used: the 830 character-name strings were moved to
 0x087F0000 and their pointer table retargeted; name pointers 489.. use the freed bytes
@@ -118,7 +123,7 @@ help bank1 relocated to 0x087E0000; 18 pool words retargeted
 
 Report fields from the same build: `changed_bytes 67705`, `ranges 2263`, `new_classes
 [60,61,62,63]`, `new_items [192..199]`, `help_ids` 384–395, `name_ids` 295, 329, 353, 366,
-427, 489, 490, 491, 345, 354, 424, 469. `tools/kol_studio/tests/rev7_model.json` is the
+427, 489, 490, 491, 345, 354, 424, 469. `tests/rev7_model.json` is the
 source of truth for those values.
 
 ## Validation and checks
@@ -128,7 +133,7 @@ source of truth for those values.
 - **Boot:** stock / rev6 / rev7 1,200-frame headless boot dumps byte-identical (sha256
   `ea444f3176da9a32…`), checked by the lead.
 - **In-game QA (parallel `qa` worker, rev7, headless on 1.5.0; report
-  `docs/qa/1.5.0-mod/QA.md`, screenshots 15–24 in `README.md`):** PASS — accessories tab
+  `QA-1.5.0-stock-game.md` at the repository root, screenshots 15–24 in `README.md`):** PASS — accessories tab
   lists Frost Orb / Storm Crest / Ember Crest with icons and prices 2800 / 3000 / 3000;
   help cards open; `"1 Frost Orb for 2800 Goth?"` → WAR FUNDS 999999 → 997199, list shows
   `Frost Orb 0/ 1`; the game's own UI renders all new names (items and `Templar` /
@@ -148,8 +153,8 @@ source of truth for those values.
 ## Rebuilding
 
 ```
-python -c "import json,sys; sys.path.insert(0,'tools/kol_studio'); import engine; \
-rom=open(r'<base ROM>','rb').read(); m=json.load(open(r'tools/kol_studio/tests/rev7_model.json',encoding='utf-8')); \
+python -c "import json,sys; sys.path.insert(0,'.'); import engine; \
+rom=open(r'<base ROM>','rb').read(); m=json.load(open(r'tests/rev7_model.json',encoding='utf-8')); \
 r=engine.build(rom,m); print(r['ips_sha1'], r['bps_sha1'], r['sha1_patched']); print('\n'.join(r['notes']))"
 ```
 

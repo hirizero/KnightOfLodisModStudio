@@ -1,12 +1,12 @@
 # rev7 mod — in-game QA report (Tactics Ogre: The Knight of Lodis, USA)
 
-Date: 2026-12-28 evening (Europe/London). Tester: qa worker (no git touched; the evidence kept is in `build\qa\1.5.0\` (`out\`, `data\`, `ref\`), harness in `tools\qa\rev7-1.5.0\`, replays in `tools\qa\replays\`).
+Date: 2026-12-28 evening (Europe/London). Tester: qa worker (no git touched). The QA run's scratch folders and replays (`qa\...`, `pdir\...`, `states\...`, `out\`, `data\`, `ref\`, the job lists and replays) are not shipped; this report and the screenshots it lists are.
 
-- Program: **Knight of Lodis Recomp 1.5.0** — `C:\Users\Matheus\Games\KnightOfLodisRecomp\Knight of Lodis Recomp\KnightOfLodisRecomp.exe`, headless (`--no-window`, SDL dummy drivers).
-- Base ROM: `C:\Users\Matheus\Documents\Recomp\roms\GBA\Tactics Ogre - The Knight of Lodis (USA).gba` (sha1 `85a46320a31f16f5c6dda27fc094edd078dbe43d`).
+- Program: **Knight of Lodis Recomp 1.5.0** (desktop build), run headless (`--no-window`, SDL dummy drivers).
+- Base ROM: the stock USA ROM, `Tactics Ogre - The Knight of Lodis (USA).gba` (sha1 `85a46320a31f16f5c6dda27fc094edd078dbe43d`).
 - Mod under test: **rev7** = rev6 (4 new classes 60–63 Spellblade/Templar/Berserker/Archmage; items 192–196 Dawnblade/Thunderpike/Astral Robe/Sage's Ring/Earthshaker) **+ 3 new accessories 197 Frost Orb, 198 Storm Crest, 199 Ember Crest** (help ids 393–395, name ids 489–491, which required relocating the 830-entry character-name pool), all in starting shop stock tier 0.
-  Used artifacts: `mods\ExampleMod\NewClassesAndItems.ips` (70659 B, sha1 `286b834fc985dfb7a7e06a150241bad29ebf91eb`, loaded as `mod\m.ips`), patched ROM sha1 `1144ee0a0f196f5959d1281751791dd02cdb0536` (checked the IPS sha1 matches; BPS not used).
-- Screenshots added to `mods\NewClassesAndItems\screenshots\`: `15-…` … `24-…` (see end). Existing `01-…` … `14-…` untouched (hashes re-verified).
+  Used artifacts: `ExampleMod/NewClassesAndItems.ips` (70659 B, sha1 `286b834fc985dfb7a7e06a150241bad29ebf91eb`, loaded as `mod\m.ips`), patched ROM sha1 `1144ee0a0f196f5959d1281751791dd02cdb0536` (checked the IPS sha1 matches; BPS not used).
+- Screenshots added to `ExampleMod/screenshots/`: `15-…` … `24-…` (see end). Existing `01-…` … `14-…` untouched (hashes re-verified).
 
 ## Verdict at a glance
 
@@ -29,9 +29,9 @@ Date: 2026-12-28 evening (Europe/London). Tester: qa worker (no git touched; the
   `env SDL_VIDEODRIVER=dummy, SDL_AUDIODRIVER=dummy, GBARECOMP_HANG_WATCHDOG=0, GBARECOMP_INPUT_REPLAY=<replay>[, KOL_LIST_DUMP=<out\ld\name_%u.ppm>][, KOL_LIST_TAP=f:x:y,...]`
   `KnightOfLodisRecomp.exe --data-dir DIR --frames N --no-window --load-state STATE --dump-png OUT.png`
   `--frames N` is relative to the state's frame 60000 (target = 60000+N; 240×160 PNG). Replay keys are absolute frame numbers; each tap = press at f + release at f+6 (release `0x3ff`). Keys: R `0x2ff`, A `0x3fe`, UP `0x3bf`, DOWN `0x37f`, LEFT `0x3df`, RIGHT `0x3ef`, SELECT `0x3fb`.
-- **Reading the screens**: 5 shop tabs (UP then LEFT/RIGHT; order weapons, armor, items, accessories, bucket); the accessories tab = 3rd (UP, then RIGHT×3); list scrolls with DOWN; SELECT opens the game's own HELP card. **The hand sprite bobs**, so a dump frame 100 off can differ in the hand only (e.g. `t_weap` equals r6 at target 64000 but differs by 66 px at bbox (0,36)-(15,43) at 63900/64100). r6's dump frames were therefore found by probing (see table).
+- **Reading the screens** (scratch paths like `qa\out\...` and `pdir\...` below are the QA run's, not shipped): 5 shop tabs (UP then LEFT/RIGHT; order weapons, armor, items, accessories, bucket); the accessories tab = 3rd (UP, then RIGHT×3); list scrolls with DOWN; SELECT opens the game's own HELP card. **The hand sprite bobs**, so a dump frame 100 off can differ in the hand only (e.g. `t_weap` equals r6 at target 64000 but differs by 66 px at bbox (0,36)-(15,43) at 63900/64100). r6's dump frames were therefore found by probing (see table).
 - **Recomp second screen** (its own UI, not the GBA picture): `KOL_LIST_DUMP` writes the composed 248×216 (or 248×184) PPM when it changes; `KOL_LIST_TAP` feeds a 'tap' at `frame:px:py` relative to the first list frame (observed 60003). PPMs → PNG with PIL. Taps used: face 0 at (24,144), accessory slot at (180,80).
-- **New replays** (`tools\qa\replays\`): `tab3_frost` (tab3 + DOWN 64300), `help_frost` (+ SELECT 64800), `help_storm` (+ DOWN 64350), `help_ember` (+ DOWN 64400), `buy_frost_a` (+ A 64400, 64900, 65300 = amount, amount-confirm, "1 Frost Orb for 2800 Goth?" dialog), `buy_frost_b` (+ A 65700 = Yes, 66300 = decline "buy more"), `buy_frost_c` (+ A 66900), `p_storm`/`p_ember2` (cursor on Storm/Ember Crest). r6 replays reused as-is from `kol_shop\r6` and `kol_swarm\play\pdir`.
+- **New replays** (kept in the QA run's scratch folder, not shipped): `tab3_frost` (tab3 + DOWN 64300), `help_frost` (+ SELECT 64800), `help_storm` (+ DOWN 64350), `help_ember` (+ DOWN 64400), `buy_frost_a` (+ A 64400, 64900, 65300 = amount, amount-confirm, "1 Frost Orb for 2800 Goth?" dialog), `buy_frost_b` (+ A 65700 = Yes, 66300 = decline "buy more"), `buy_frost_c` (+ A 66900), `p_storm`/`p_ember2` (cursor on Storm/Ember Crest). The r6 replays were reused as-is from the earlier QA run's scratch folders.
 
 ---
 
@@ -47,7 +47,7 @@ accessories tab lists, top to bottom:
 - 16-help-frost-orb.png (`qa\out\help_frost_4900.png`, `help_frost.replay`, `--frames 4900` → 64900): `An orb of ever-frozen water that` / `calms the mind and steadies`; list below shows `Storm Crest 0/ 0`, `Ember Crest 0/ 0` (cursor on Frost Orb).
 - 22-help-storm-crest.png (`help_storm_4900.png`): `A crest like a forked bolt of` / `lightning, worn to quicken`; rows below Storm Crest, Ember Crest.
 - 23-help-ember-crest.png (`help_ember_4900.png`): `A crest shaped like a leaping` / `flame, worn to lend the bearer's`; rows below Storm Crest, Ember Crest.
-- So the game's 2-line HELP box shows the **name (in the list) and the first two lines** of each new item's help text. The remaining model lines (`…the bearer's spells. / Spell DEF 12. INT+4. / New accessory.`) do not fit the game's shop help box — exactly the same behaviour rev6 had for 192–196 (e.g. 13/14 show 2 of 6 lines). The **full** text is in `tools\kol_studio\tests\rev7_model.json` and is rendered in full by the recomp's own second-screen help card (21: `An orb of ever-frozen water that calms the mind and steadies the bearer's spells. Spell DEF 12. INT+4.` / `New accessory.`).
+- So the game's 2-line HELP box shows the **name (in the list) and the first two lines** of each new item's help text. The remaining model lines (`…the bearer's spells. / Spell DEF 12. INT+4. / New accessory.`) do not fit the game's shop help box — exactly the same behaviour rev6 had for 192–196 (e.g. 13/14 show 2 of 6 lines). The **full** text is in `tests\rev7_model.json` and is rendered in full by the recomp's own second-screen help card (21: `An orb of ever-frozen water that calms the mind and steadies the bearer's spells. Spell DEF 12. INT+4.` / `New accessory.`).
 
 **Buy flow** — 17-buy-frost-orb.png / 18-after-buy-frost-orb.png (state `s_funds.state9`, 999999 G):
 - `buy_frost_a` at `--frames 5600` (target 65600): shopkeeper dialog **`"1 Frost Orb for 2800 Goth?"`** with Yes/No, `GOTH 2800`, amount box `x 1 / 2800 / 2800 GOTH`, `WAR FUNDS 999999`, list behind (Storm Crest 0/0, Ember Crest 0/0; Sage's Ring/Frost Orb rows hidden by the dialog).
@@ -70,9 +70,9 @@ accessories tab lists, top to bottom:
 
 ## Check 3 — rev6 shop/help replays re-run on rev7 vs r6 PNGs: PASS
 
-Same state, replay and target frame as the r6 grab (r6 frames matched by probing). `sha256` prefixes (full values in `qa\table.md`).
+Same state, replay and target frame as the r6 grab (r6 frames matched by probing). `sha256` prefixes (full values in the QA run's scratch table `qa\table.md`).
 
-| r7 rerun (`build\qa\1.5.0\out\`) | r6 ref (`build\qa\1.5.0\ref\r6-shop\` unless noted) | r6 sha256 | r7 sha256 | equal | diff |
+| r7 rerun (QA scratch `out\`) | r6 ref (QA scratch `ref\r6-shop\` unless noted) | r6 sha256 | r7 sha256 | equal | diff |
 |---|---|---|---|---|---|
 | t_helm_4000.png | t_helm.png | `634e0803b6b7fce1…` | `634e0803b6b7fce1…` | YES | 0 |
 | t_weap_4000.png | t_weap.png | `d7dbd646de9a16cd…` | `d7dbd646de9a16cd…` | YES | 0 |
@@ -101,7 +101,7 @@ Same state, replay and target frame as the r6 grab (r6 frames matched by probing
 - **help_ring**: the help card itself is pixel-identical (`A ring set with a philosopher's / stone. It calms the mind and`); the diff is below the card, where on rev7 the next rows `Storm Crest 0/0` and `Ember Crest 0/0` are visible (r6 showed an empty list; the card hides Sage's Ring/Frost Orb rows). → **`14-help-sages-ring.png` is still accurate for the card but its list area is stale for rev7**; mention/replace if screenshots are renumbered.
 - Hand-bob probes (not failures): `help_earth` at target 64500/64600 differs from r6 only in the card's hand glyph, 93 px bbox (210,40)-(224,54) → equal at 64800/64900. `dn7` at target 64600 differs only in the hand, 82 px bbox (0,116)-(15,123) → equal at 64400.
 
-**Repo screenshot status for rev7** (sha256 of `mods\NewClassesAndItems\screenshots\*`):
+**Repo screenshot status for rev7** (sha256 of `ExampleMod/screenshots/*`):
 - 05 (t_weap), 06 (dn6), 07 (t_armor), 09 (buy3), 10 (buy4), 11 (help_dawn), 12 (help_earth), 13 (help_armor): **byte-identical on rev7 reruns** → accurate. (09/10 = rev6 Earthshaker buy; rev7's Frost Orb equivalents are 17/18/24.)
 - 08 (tab3/accessories) and 14 (help_ring): content changed by the 3 new accessory rows → superseded/noted as above.
 - 02, 03, 04 (class grid/check/after from rev5): **03/04 byte-identical to rev7 reruns**; 02 (r5g1, CHECK Berserker) differs from the rev7=rev6 grab (`cg_check_9600`/`st_rev6_check.png`) by **71 px at bbox (84,102)-(100,109)** only (a small cursor/hand glyph difference between the rev5 and rev6/rev7 grabs; the CHECK dialog and CLASS box "Berserker" are the same screen) → content valid, not a rev7 change.
@@ -136,7 +136,7 @@ State: `pdir\stB.state9` (stats 999 + emblems so classes 60–63 are allowed), r
 
 ## Deliverables
 
-- Screenshots added to `C:\Users\Matheus\Documents\DeepSeek\Projects\KnightOfLodisRecomp\mods\NewClassesAndItems\screenshots\` (01–14 untouched):
+- Screenshots added to `ExampleMod/screenshots/` (01–14 untouched):
 
 | file | source (`qa\out\…`) | size | sha256 |
 |---|---|---|---|
@@ -151,4 +151,4 @@ State: `pdir\stB.state9` (stats 999 + emblems so classes 60–63 are allowed), r
 | 23-help-ember-crest.png | help_ember_4900.png | 240×160, 115433 B | `222bea60f7b1b1a721d6590f04bb9e6a6819107cca911fffa0a18496d1813a3f` |
 | 24-after-buy-dialog-funds-997199.png | buy_frost_a_6100.png | 240×160, 115433 B | `6c0d2304a6fe24581c1b0ca30495b0099e65876de1941323f534697d9bdfde89` |
 
-- Scratch: harness `tools\qa\rev7-1.5.0\{run.py, gen_table.py, gen_jobs4.py, jobs2..5.json, table.md}`; replays `tools\qa\replays\`; outputs `build\qa\1.5.0\out\` (`*.png`, `ld\*`, `cg_*.mem`, `cg_*.txt`); data dirs `build\qa\1.5.0\data\`; r6 reference images `build\qa\1.5.0\ref\r6-shop\`; this report `docs\qa\1.5.0-mod\QA.md`.
+- Scratch (not shipped): the QA harness and job lists, the new replays (key sequences above), the headless outputs (`*.png`, `ld\*`, `cg_*.mem`, `cg_*.txt`), the data dirs and the r6 reference images. This report is `QA-1.5.0-stock-game.md` at the repository root; the screenshots are in `ExampleMod/screenshots/`.

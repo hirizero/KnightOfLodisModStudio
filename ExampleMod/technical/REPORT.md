@@ -15,7 +15,7 @@
 
 Author: `patch` (swarm worker). Date: 2026-12-28. Repo read-only at 39db6a9 ("1.5.0").
 Scratch: the build worker's temporary tree (not kept; scripts `run.py`, `probe.py`, `ips.py`, `bps.py`, `vrun\`).
-Exe under test: `C:\Users\Matheus\Games\KnightOfLodisRecomp\Knight of Lodis Recomp\KnightOfLodisRecomp.exe` (1.5.0, PE x86-64), headless `SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy GBARECOMP_HANG_WATCHDOG=0 --data-dir <run> --frames 5 --no-window`.
+Exe under test: the 1.5.0 Windows build of Knight of Lodis Recomp (PE x86-64), headless `SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy GBARECOMP_HANG_WATCHDOG=0 --data-dir <run> --frames 5 --no-window`.
 All experiments used a **copy** of the ROM in the scratch data dir (`run\totkol.gba`), never the user's ROM.
 
 ---
@@ -132,7 +132,7 @@ No refused address is touched (not 0x0860E100..0x0860E1D5, not 0x080314B4/B8, no
 
 ## B. Recomp source sites that assume counts/bounds
 
-All lines in `C:\Users\Matheus\Documents\DeepSeek\Projects\KnightOfLodisRecomp\src\`. Recompiled from `generated/` (gbarecomp); a rebuilt recomp can change any of these.
+All lines in the stock recomp's source, `src/` (not part of this repository). Recompiled from `generated/` (gbarecomp); a rebuilt recomp can change any of these.
 
 ### B.1 `kol_unit_data.cpp`
 
@@ -220,6 +220,11 @@ Addresses are ROM addresses; file offsets = addr − 0x08600000.
 
 ## D. Plan: what 1.5.0 (data-only) can do vs what needs a rebuilt recomp
 
+> **Superseded for the final build:** this plan was written before the build (it still assumes the
+> second help bank's 696–704 ids). The finished rev7 uses the **26 spare help ids of bank1**
+> (384–395 used, relocated to `0x087E0000`), names 489–491 through the relocated character-name
+> pool at `0x087F0000`, and item slots 192–199; see `REV7.md` and `BUILD.md` for the final layout.
+
 ### D.1 Achievable in the 1.5.0 release exe via a single data-only patch (IPS/BPS; `.ips` simplest)
 
 Deliverable: one `mod\<name>.ips` (or `--rom-patch`) dropped into `<data-dir>\mod\`; no code bytes. It plays as-is.
@@ -291,7 +296,7 @@ Validation: build the patch, drop in `<data-dir>\mod\`, run headless `--frames 5
 
 1. Art triple (rev2): humans' triple is (a, a+15, a+127). 62 art 15 → `0F 00 / 1E 00 / 8E 00`; 63 art 18 → `12 00 / 21 00 / 91 00`. 60 (0D→1C/8C) and 61 (0B→1A/8A) unchanged. Only class rows carry an art triple; nothing else in the build used a 14/17 palette. Rebuilt final.ips + final.bps, re-validated (58803 bytes, no code touched), boot 200 frames OK; sha1s in §9 and BUILD.md; final_report.txt regenerated; copied to final\.
 2. Savestate refusal — it is a ROM-hash check, hard-refused; renaming/moving does NOT help. Test command (patched run, mod/final.ips in `<data-dir>/mod/`):
-   `KnightOfLodisRecomp.exe --data-dir run --load-state C:\...\patch\run\state9 --frames 5 --no-window`
+   `KnightOfLodisRecomp.exe --data-dir run --load-state <absolute path>\state9 --frames 5 --no-window`
    → rc=1. Exact log line (`run\logs\last_run.log`):
    `[gbarecomp:runtime] --load-state "run\state9" failed: snapshot: ROM SHA-1 mismatch (state was saved against a different ROM)`
    A copy under another name (`renamed_state.state`) gives the identical line with its own path. The state file embeds the ROM identity: header = `GBAS` (47 42 41 53) + u32 version 2 + 40-char ASCII ROM SHA-1 at offset 0x8 (`...3835613436333230...` = "85a46320…"), then `CPU0` etc. No patch hash, no path/name dependence. Note: `--load-state` needs an ABSOLUTE path — the exe chdirs to `<data-dir>/logs`, so a relative path fails with `snapshot: cannot open for read`.

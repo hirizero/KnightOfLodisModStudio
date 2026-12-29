@@ -1,9 +1,15 @@
 #!/usr/bin/env python3
 """End-to-end test of the studio server: ROM loading, build, downloads, install,
-projects, icons and error paths. Runs the real studio.py on a test port with a
-throwaway APPDATA so the real game folder is never touched.
+projects, icons, the request guard and error paths. Runs the real studio.py on a
+test port with a throwaway APPDATA/mod folder so the real game folder is never
+touched. An existing projects/autosave.json, projects/MyTest.json and
+data/totkol.gba are restored byte-for-byte after the run, and the test's own
+out/ artifacts are removed.
 
-    python tools/kol_studio/tests/test_studio_e2e.py
+    python tests/test_studio_e2e.py
+
+The stock USA ROM is found automatically (see tests/_testenv.py); if none is
+found the script prints a SKIP line and exits 0.
 """
 from __future__ import annotations
 
@@ -12,7 +18,6 @@ import json
 import os
 import shutil
 import socket
-import struct
 import subprocess
 import sys
 import tempfile
@@ -22,8 +27,17 @@ import urllib.request
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-STUDIO_DIR = HERE.parent
+sys.path.insert(0, str(HERE))
+from _testenv import STOCK_SHA1, STUDIO_DIR, need_rom  # noqa: E402
+
 PORT = 0
+DELIV = STUDIO_DIR / "ExampleMod"
+REV7_MODEL = HERE / "rev7_model.json"
+EXPECT_IPS_SHA1 = "286b834fc985dfb7a7e06a150241bad29ebf91eb"
+EXPECT_BPS_SHA1 = "d1a337698ab19432a9418e394f30d47b678dca10"
+EXPECT_PATCHED_SHA1 = "1144ee0a0f196f5959d1281751791dd02cdb0536"
+OUT_ARTIFACTS = ("Golden", "GoldenMod", "EditTest", "OtherMod", "Bad")
+FAILS: list[str] = []
 
 
 def free_port() -> int:
@@ -32,29 +46,6 @@ def free_port() -> int:
     p = s.getsockname()[1]
     s.close()
     return p
-def find_base_rom() -> Path:
-    """$KOL_BASE_ROM, else the studio's own detection (APPDATA, Documents, scratch)."""
-    env = os.environ.get("KOL_BASE_ROM")
-    if env:
-        return Path(env)
-    cands = [
-        Path(os.environ.get("APPDATA", "")) / "KnightOfLodisRecomp" / "totkol.gba",
-        Path.home() / "Documents" / "Recomp" / "roms" / "GBA" / "Tactics Ogre - The Knight of Lodis (USA).gba",
-        Path(r"C:\Users\Matheus\AppData\Local\Temp\kol_swarm\patch\base\totkol.gba"),
-    ]
-    for c in cands:
-        if c.is_file():
-            return c
-    return cands[-1]
-
-
-BASE_ROM = find_base_rom()
-DELIV = STUDIO_DIR / "ExampleMod"
-REV7_MODEL = HERE / "rev7_model.json"
-EXPECT_IPS_SHA1 = "286b834fc985dfb7a7e06a150241bad29ebf91eb"
-EXPECT_BPS_SHA1 = "d1a337698ab19432a9418e394f30d47b678dca10"
-EXPECT_PATCHED_SHA1 = "1144ee0a0f196f5959d1281751791dd02cdb0536"
-FAILS: list[str] = []
 
 
 def check(name: str, cond: bool, detail: str = "") -> None:
@@ -63,17 +54,18 @@ def check(name: str, cond: bool, detail: str = "") -> None:
         FAILS.append(name)
 
 
-def req(method: str, path: str, body: dict | bytes | None = None, timeout: float = 120.0) -> tuple[int, bytes, dict]:
+def req(method: str, path: str, body: dict | bytes | None = None, timeout: float = 120.0,
+        headers: dict | None = None) -> tuple[int, bytes, dict]:
     url = f"http://127.0.0.1:{PORT}{path}"
     data = None
-    headers = {}
+    hdrs = dict(headers or {})
     if isinstance(body, dict):
         data = json.dumps(body).encode("utf-8")
-        headers["Content-Type"] = "application/json"
+        hdrs.setdefault("Content-Type", "application/json")
     elif isinstance(body, (bytes, bytearray)):
         data = bytes(body)
-        headers["Content-Type"] = "application/octet-stream"
-    r = urllib.request.Request(url, data=data, method=method, headers=headers)
+        hdrs.setdefault("Content-Type", "application/octet-stream")
+    r = urllib.request.Request(url, data=data, method=method, headers=hdrs)
     try:
         with urllib.request.urlopen(r, timeout=timeout) as resp:
             return resp.status, resp.read(), dict(resp.headers)
@@ -81,29 +73,57 @@ def req(method: str, path: str, body: dict | bytes | None = None, timeout: float
         return e.code, e.read(), dict(e.headers)
 
 
-def jreq(method: str, path: str, body: dict | bytes | None = None, timeout: float = 120.0) -> tuple[int, dict]:
-    st, raw, _ = req(method, path, body, timeout)
+def jreq(method: str, path: str, body: dict | bytes | None = None, timeout: float = 120.0,
+         headers: dict | None = None) -> tuple[int, dict]:
+    st, raw, _ = req(method, path, body, timeout, headers)
     try:
         return st, json.loads(raw.decode("utf-8"))
     except Exception:
         return st, {"_raw": raw[:400].decode("utf-8", "replace")}
 
 
+def snapshot(path: Path) -> bytes | None:
+    return path.read_bytes() if path.is_file() else None
+
+
+def restore(path: Path, data: bytes | None) -> None:
+    """Put a file back the way it was (delete it if it did not exist before)."""
+    if data is None:
+        path.unlink(missing_ok=True)
+        return
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(path.name + ".restore")
+    tmp.write_bytes(data)
+    os.replace(tmp, path)
+
+
+def clean_out() -> None:
+    for stem in OUT_ARTIFACTS:
+        for f in (STUDIO_DIR / "out").glob(stem + ".*"):
+            f.unlink(missing_ok=True)
+
+
 def main() -> int:
     global PORT
+    base = need_rom("test_studio_e2e")
     PORT = free_port()
-    base = BASE_ROM
-    if not base.is_file():
-        print(f"base ROM missing: {base}")
-        return 2
     rev7 = json.loads(REV7_MODEL.read_text(encoding="utf-8"))
     tmp = Path(tempfile.mkdtemp(prefix="kol_studio_e2e_"))
     appdata = tmp / "appdata"
     appdata.mkdir()
+    # state the test shares with the real project folder: back it up, then restore
+    autosave = STUDIO_DIR / "projects" / "autosave.json"
+    mytest = STUDIO_DIR / "projects" / "MyTest.json"
+    data_file = STUDIO_DIR / "data" / "totkol.gba"
+    orig_autosave = snapshot(autosave)
+    orig_mytest = snapshot(mytest)
+    orig_data = snapshot(data_file)
+    clean_out()   # so "out dir has artifacts" cannot pass on files from an earlier run
     env = dict(os.environ)
     env["KOL_STUDIO_APPDATA"] = str(appdata)
+    env["KOL_BASE_ROM"] = str(base)
     proc = subprocess.Popen(
-        [sys.executable, str(STUDIO_DIR / "studio.py"), "--no-browser", "--port", str(PORT)],
+        [sys.executable, str(STUDIO_DIR / "studio.py"), "--no-browser", "--port", str(PORT), "--rom", str(base)],
         cwd=str(STUDIO_DIR),
         env=env,
         stdout=subprocess.DEVNULL,
@@ -125,6 +145,24 @@ def main() -> int:
             return 1
         st, j = jreq("GET", "/api/health")
         check("health engine ok", j.get("engine") == "ok", str(j.get("engine")))
+
+        # -- request guard: only the studio's own loopback page may talk to it --
+        st, raw, _ = req("GET", "/api/health", headers={"Host": "evil.example"})
+        check("foreign Host refused (403)", st == 403 and b"forbidden host" in raw, f"{st} {raw[:60]!r}")
+        st, raw, _ = req("POST", "/api/build", {"model": rev7, "name": "Hijack"}, headers={"Origin": "http://evil.example"})
+        check("foreign Origin on a write refused (403)", st == 403 and b"forbidden origin" in raw, f"{st} {raw[:60]!r}")
+        st, raw, _ = req("POST", "/api/build", {"model": rev7, "name": "Hijack"}, headers={"Sec-Fetch-Site": "cross-site"})
+        check("cross-site write refused (403)", st == 403, f"{st} {raw[:60]!r}")
+        st, raw, _ = req("POST", "/api/build", {"model": rev7, "name": "Hijack"}, headers={"Content-Type": "text/plain"})
+        check("non-JSON POST refused (415)", st == 415 and b"content type must be application/json" in raw, f"{st} {raw[:60]!r}")
+        st, raw, _ = req("HEAD", "/api/health")
+        check("HEAD not allowed (405)", st == 405, str(st))
+        st, raw, _ = req("OPTIONS", "/api/health")
+        check("OPTIONS not allowed (405)", st == 405, str(st))
+        st, raw, _ = req("PUT", "/api/health", {"x": 1})
+        check("PUT not allowed (405)", st == 405, str(st))
+        st, raw, _ = req("PATCH", "/api/health", {"x": 1})
+        check("PATCH not allowed (405)", st == 405, str(st))
 
         # -- static --
         st, raw, _ = req("GET", "/")
@@ -165,14 +203,32 @@ def main() -> int:
         st, rep, _ = req("GET", "/api/download/report")
         check("report downloadable", st == 200 and b"build report" in rep, str(st))
         check("out dir has artifacts", all((STUDIO_DIR / "out" / f"Golden.{e}").is_file() for e in ("ips", "bps", "gba", "report.txt")))
-        check("autosave project written", (STUDIO_DIR / "projects" / "autosave.json").is_file())
+        auto = None
+        try:
+            auto = json.loads(autosave.read_text(encoding="utf-8"))
+        except Exception:  # noqa: BLE001
+            pass
+        check("autosave project written with the built model",
+              isinstance(auto, dict) and auto.get("name") == "autosave" and auto.get("model") == rev7,
+              "autosave.json missing or not the Golden model")
 
-        # -- error path: non-USA / bad rom --
+        # -- error path: non-USA / bad rom; a refused upload leaves data/ untouched --
         st, j = jreq("POST", "/api/rom/upload", b"\0" * (8 * 1024 * 1024))
         check("bad rom refused", j.get("ok") is False and "sha1" in str(j.get("error", "")).lower(), str(j)[:200])
+        check("bad upload leaves data/totkol.gba untouched", snapshot(data_file) == orig_data,
+              "data/totkol.gba changed or created by a refused upload")
         st, j = jreq("POST", "/api/rom", {"path": str(tmp / "nope.gba")})
         check("missing rom refused", j.get("ok") is False, str(j)[:200])
-        # reload the real rom (the failed upload overwrote data/totkol.gba only)
+        # a valid upload atomically replaces data/totkol.gba (restored in finally)
+        rom_bytes = base.read_bytes()
+        st, j = jreq("POST", "/api/rom/upload", rom_bytes)
+        check("stock rom upload accepted", j.get("ok") is True, str(j)[:200])
+        uploaded = snapshot(data_file)
+        check("upload stores the stock rom in data/totkol.gba",
+              uploaded is not None and hashlib.sha1(uploaded).hexdigest() == STOCK_SHA1,
+              "data/totkol.gba is not the uploaded stock ROM")
+        check("no upload scratch file left behind", not (STUDIO_DIR / "data" / "totkol.gba.part").exists())
+        # reload the real rom by path
         st, j = jreq("POST", "/api/rom", {"path": str(base)})
         check("rom reloaded", j.get("ok") is True)
 
@@ -250,10 +306,13 @@ def main() -> int:
         except Exception:  # noqa: BLE001
             pass
         shutil.rmtree(tmp, ignore_errors=True)
-        # leave the studio's own out/projects tidy-ish: remove test artifacts
-        for f in (STUDIO_DIR / "out").glob("EditTest.*"):
-            f.unlink(missing_ok=True)
-        for f in (STUDIO_DIR / "out").glob("Bad.*"):
+        # restore what the test shared with the real project folder
+        restore(autosave, orig_autosave)
+        restore(mytest, orig_mytest)
+        restore(data_file, orig_data)
+        (STUDIO_DIR / "data" / "totkol.gba.part").unlink(missing_ok=True)
+        clean_out()
+        for f in (STUDIO_DIR / "out").glob("MyTest.*"):
             f.unlink(missing_ok=True)
     print(f"\n{len(FAILS)} failure(s)" if FAILS else "\nAll studio e2e checks passed.")
     return 1 if FAILS else 0

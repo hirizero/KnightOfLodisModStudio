@@ -211,6 +211,22 @@ var NAME_OK_CHARS = new Set("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxy
     return s.length > 12 ? s.slice(0, 10) + '…' : (s || '—');
   }
 
+  // Short display names for machine paths: screenshots and shared screens should not carry the
+  // user's folder names.  The full path stays in the element's title (hover).
+  function fileName(path) {
+    var p = String(path || '');
+    var i = Math.max(p.lastIndexOf('\\'), p.lastIndexOf('/'));
+    return i >= 0 ? p.slice(i + 1) : p;
+  }
+
+  // "C:\Users\me\AppData\Roaming\KnightOfLodisRecomp\mod\X.ips" -> "%APPDATA%\KnightOfLodisRecomp\mod\X.ips"
+  function displayPath(path) {
+    var p = String(path || '');
+    var m = p.match(/^(.*?)[\\\/]KnightOfLodisRecomp[\\\/]mod[\\\/](.+)$/i);
+    if (!m) return p;
+    return '%APPDATA%\\KnightOfLodisRecomp\\mod\\' + m[2];
+  }
+
   function fmtTime(date) {
     function p(n) { return String(n).padStart(2, '0'); }
     return p(date.getHours()) + ':' + p(date.getMinutes()) + ':' + p(date.getSeconds());
@@ -829,7 +845,7 @@ var NAME_OK_CHARS = new Set("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxy
       if (state.rom) {
         romChip.innerHTML = '<span class="led ok"></span><span class="chip-label">ROM</span><strong>Loaded</strong>' +
           '<span class="chip-sub mono" title="Full sha1: ' + esc(state.rom.sha1 || '') + '">sha1 ' + esc(shortSha(state.rom.sha1 || '')) + '</span>' +
-          '<span class="chip-sub" title="' + esc(state.rom.path || '') + '">' + esc(state.rom.path || '') + '</span>';
+          '<span class="chip-sub" title="' + esc(state.rom.path || '') + '">' + esc(fileName(state.rom.path) || state.rom.path || '') + '</span>';
       } else {
         romChip.innerHTML = '<span class="led warn"></span><span class="chip-label">ROM</span><strong>Not loaded</strong><span class="chip-sub">Open the ROM tab to load your Knight of Lodis (USA) ROM</span>';
       }
@@ -875,7 +891,8 @@ var NAME_OK_CHARS = new Set("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxy
       h += '<div class="menu-note">No saved projects yet. Use <strong>Save as…</strong> to keep a model; building a patch also autosaves to a project named <code>autosave</code>.</div>';
     } else {
       h += state.projects.map(function (n) {
-        return '<button type="button" class="menu-item" role="menuitem" data-action="project-open" data-name="' + esc(n) + '"><span class="menu-item-name">' + esc(n) + '</span></button>';
+        return '<button type="button" class="menu-item" role="menuitem" data-action="project-open" data-name="' + esc(n) + '"><span class="menu-item-name">' + esc(n) + '</span>' +
+          (n === 'autosave' ? '<span class="menu-item-tag" title="The automatic copy written by every build — not one of your saved projects">auto</span>' : '') + '</button>';
       }).join('');
     }
     menu.innerHTML = h;
@@ -945,7 +962,7 @@ var NAME_OK_CHARS = new Set("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxy
       '</p>' +
       '</div>' + (state.rom ? '<span class="chip"><span class="led ok"></span><span class="chip-label">Loaded</span></span>' : '') +
       '</div>' +
-      (state.rom ? '<div class="result-block" style="margin-top:10px"><div class="path-box">' + esc(state.rom.path || '(uploaded ROM)') + '</div><div class="sha-row"><span class="sha-label">ROM sha1</span><span class="sha-value">' + esc(state.rom.sha1 || '—') + '</span></div></div>' : '') +
+      (state.rom ? '<div class="result-block" style="margin-top:10px"><div class="path-box" title="' + esc(state.rom.path || '') + '">' + esc(fileName(state.rom.path) || state.rom.path || '(uploaded ROM)') + '</div><div class="sha-row"><span class="sha-label">ROM sha1</span><span class="sha-value">' + esc(state.rom.sha1 || '—') + '</span></div></div>' : '') +
       '</div>';
     if (state.romError) {
       h += '<div class="alert error" role="alert"><strong>Couldn’t load that ROM.</strong> ' + esc(state.romError) + '</div>';
@@ -1378,7 +1395,7 @@ var NAME_OK_CHARS = new Set("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxy
       '<div class="field-help">Clones the template into slot ' + id + ' and fills in defaults you can edit straight away.</div></div>' +
       '</div>' +
       '<div class="divider"></div>' +
-      '<div class="notice">A new class gets a free <strong>name id</strong> and a new <strong>help id</strong> when the patch is built (assigned in slot order: new classes first, then new items). Identical help texts <strong>share one help id</strong>. The 26 stock spare help ids fill first; if every one is used the build stops and says which entry needs one. Until then they show as <em>assigned at build</em>. On build the class is also added to the class-change grid (14 → 14 + N cells; up to 32).</div>' +
+      '<div class="notice">A new class gets a free <strong>name id</strong> and a new <strong>help id</strong> when the patch is built (assigned in slot order: new classes first, then new items). Identical help texts <strong>share one help id</strong>. The 26 stock spare help ids fill first; if every one is used the build stops and says which entry needs one. Until then they show as <em>assigned at build</em>. On build the class is also added to the class-change grid (14 → 14 + N cells; up to 18 — the game shows 4 columns × 2 rows at a time and scrolls sideways).</div>' +
       '</div>';
   }
 
@@ -2051,10 +2068,10 @@ var NAME_OK_CHARS = new Set("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxy
     modelStock();
     el.innerHTML = '<div class="stock-intro"><div>' +
       '<h2>Shop stock</h2>' +
-      '<p>The item shop keeps one stock list per tier. Tier <strong>0</strong> is sold in every shop from the start (Solea); the other tiers appear as the shop level rises. Add items, remove them, or move them between tiers — the lists are written into the patch when you build.</p>' +
+      '<p>The item shop keeps one stock list per tier. Tier <strong>0</strong> is sold in every shop from the start; the other tiers appear as the shop level rises. Add items, remove them, or move them between tiers — the lists are written into the patch when you build.</p>' +
       '</div></div>' +
       '<div class="stock-grid">' + TIERS.map(tierPanelHtml).join('') + '</div>' +
-      '<div class="notice mt">Stock is stored as tier groups keyed by shop-level thresholds (0, 13, 16, 25, 31, 39). A new item (192–199) is only sold once it is listed in a tier — tier 0 puts it in the first shop you enter. The buy screen’s own tabs (helm / weapons / armour / accessories / general) are separate from these tiers.</div>';
+      '<div class="notice mt">Stock is stored as tier groups keyed by shop-level thresholds (0, 13, 16, 25, 31, 39). A new item (192–199) is only sold once it is listed in a tier — tier 0 puts it in the shop list from the start, like the other tier-0 items. The buy screen’s own tabs (helm / weapons / armour / accessories / general) are separate from these tiers.</div>';
   }
 
   function refreshStockPicker(tier) {
@@ -2274,8 +2291,8 @@ var NAME_OK_CHARS = new Set("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxy
       dlLink('rom', 'Download patched .gba', true, '', 'The patched ROM (8 MiB). On an empty diff this is the stock ROM.') +
       dlLink('report', 'Download report.txt', true, '', 'A text version of this report.') +
       '</div>' +
-      '<div class="dl-meta">Saved under <code>out/</code> as <code>' + esc(name) + '.ips</code>, <code>' + esc(name) + '.bps</code>, <code>' + esc(name) + '.gba</code> and <code>' + esc(name) + '.report.txt</code>.' +
-      (state.autosaveAt ? ' The model was autosaved to project <code>autosave</code>; open it from <strong>Open</strong>.' : '') +
+      '<div class="dl-meta">Saved under <code>out/</code>' + (hasPatch ? ' as <code>' + esc(name) + (ips ? '.ips</code>, <code>' + esc(name) + '.bps' : '.bps') + '</code>, <code>' + esc(name) + '.gba</code> and <code>' + esc(name) + '.report.txt</code>.' : ' as <code>' + esc(name) + '.gba</code> and <code>' + esc(name) + '.report.txt</code> (no patch file: nothing changed).') +
+      (state.autosaveAt ? ' The model was also kept in the automatic slot <code>autosave</code> (marked “auto” in <strong>Open</strong>) — use <strong>Save as…</strong> for a named project.' : '') +
       '</div></div>';
     h += '</div>';
     return h;
@@ -2291,7 +2308,7 @@ var NAME_OK_CHARS = new Set("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxy
     var h = '<div class="result-block">';
     h += '<div class="result-banner ok" role="status"><span class="rb-ico">✓</span><div class="rb-body"><strong>Installed <code>' + esc(name + '.ips') + '</code> into the game’s mod folder.</strong> Restart Knight of Lodis Recomp to play with it.</div></div>';
     if (result.install_path) {
-      h += '<div class="path-box" title="Installed patch file">' + esc(result.install_path) + '</div>';
+      h += '<div class="path-box" title="Installed patch file: ' + esc(result.install_path) + '">' + esc(displayPath(result.install_path)) + '</div>';
     }
     if (errors.length) {
       h += '<div class="alert warn"><strong>Warnings</strong><ul>' + errors.map(function (e) { return '<li>' + esc(String(e)) + '</li>'; }).join('') + '</ul></div>';
@@ -2524,6 +2541,9 @@ var NAME_OK_CHARS = new Set("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxy
     var rawName = String(input).trim();
     if (!rawName) { toast('Enter a name for the project.', 'info'); return; }
     var name = cleanProjectName(rawName);
+    if ((state.projects || []).indexOf(name) !== -1 && name !== state.projectName) {
+      if (!window.confirm('A project named "' + name + '" already exists. Overwrite it?')) return;
+    }
     var sent = JSON.stringify(state.model);
     try {
       var res = await postJson('/api/projects/' + encodeURIComponent(name), { model: state.model });
@@ -2883,11 +2903,6 @@ var NAME_OK_CHARS = new Set("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxy
     if (t.matches('[data-bind="rom-path"]')) {
       e.preventDefault();
       romLoadFromInput();
-      return;
-    }
-    if (t.matches('[data-bind="install-name"]')) {
-      e.preventDefault();
-      doInstall();
       return;
     }
   }

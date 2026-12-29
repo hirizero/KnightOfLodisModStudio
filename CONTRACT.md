@@ -9,7 +9,10 @@ or create new ones) and building a data-only patch (IPS/BPS) the KoL Recomp load
 - `ui/` — single-page front end (vanilla HTML/CSS/JS, no CDN, offline). Owner: `ui`.
 
 The base ROM is the USA ROM, sha1 `85a46320a31f16f5c6dda27fc094edd078dbe43d`, 8 MiB.
-All edits are **data-only**: the game's mod loader refuses patches that touch code bytes.
+All edits are **data-only**: no instruction byte is ever written. The build writes data tables and
+retargets the literal pointer words the game reads in its code pools (28 data words, 112 B, when
+the help/T1/T2/8-list tables move); the recompiler's code check accepts those data words as data,
+which is why the loader reports `no code touched`.
 
 ## Model
 
@@ -17,23 +20,37 @@ All edits are **data-only**: the game's mod loader refuses patches that touch co
 {
   "schema": 1,
   "classes": { "0": ClassRec, ... "84": ClassRec },
-  "items":   { "0": ItemRec,   ... "196": ItemRec },
+  "items":   { "0": ItemRec,   ... "199": ItemRec },
   "stock":   { "0": [item ids...], "13": [...], "16": [...], "25": [...], "31": [...], "39": [...] }
 }
 ```
 
 `classes` always has 85 keys (0..84). Slots **60, 61, 62, 63** are the only slots that may hold a
-created class (`new: true`); the other 81 are vanilla. `items` always has 197 keys (0..196). Slots
-**192..196** are the only slots that may hold a created item (`new: true`); 0..191 are vanilla.
-When a slot is empty (vanilla 60..63 are placeholder rows, vanilla 192..196 are garbage bytes)
-the UI treats the record as "empty slot" (engine still returns a record with `new:false`;
-name text will be `None`/"(empty)" — engine decides, see below).
+created class (`new: true`); the other 81 are vanilla. `items` always has 200 keys (0..199). Slots
+**192..199** are the only slots that may hold a created item (`new: true`); 0..191 are vanilla.
+When a slot is empty (vanilla 60..63 are placeholder rows, vanilla 192..199 hold the JP name
+text, which is not item data) the UI treats the record as "empty slot" (engine still returns a
+record with `new:false`; the name text is whatever the bytes decode to — engine decides, see
+below).
 
 `stock` is the **item shop stock** (T1 table): key = tier (hex string without 0x: "0", "13",
 "16", "25", "31", "39"), value = ordered list of item ids offered from that tier on. Vanilla:
 `{"0":[1,50,71,82,91,112,124,125,165,169,175,176],"13":[2,27,34,79,126,191],
 "16":[28,40,46,59,67,72,92,166,170],"25":[80,113,138,144,145],"31":[3,60,99,127,167,171],
 "39":[139]}`. Tier 0 = every shop (Solea), higher tiers appear as the shop level rises.
+
+**Unknown fields are errors, not silently ignored.** An unrecognised key anywhere the engine
+reads the model — the top level, a class or item record, `stock`, `req`, `growth`, `combat` — is
+rejected; the build returns `ok` false with an error naming the field and the allowed keys
+(for example `unknown field 'zzz' in the model (allowed: schema, classes, items, stock)`). The
+model's fields are the ones documented in this section (top level `schema`, `classes`, `items`,
+`stock`; the ClassRec, ItemRec, `req`, `growth`, `combat` keys listed below; stock tiers `0`,
+`13`, `16`, `25`, `31`, `39`). Two additions to what the records below show: (1) informational
+keys are allowed and ignored by the engine, emitted by `default_model()` and preserved by the
+editor — ClassRec may also carry `base`, `variant_of`, `counterpart`, `help_editable`; ItemRec
+may also carry `id`, `name_is_strip`, `help_id`, `help_editable`; (2) keys starting with `_`
+are ignored everywhere (the editor uses them for UI state). A stock key that is not a tier
+keeps its own message: `stock: bad tier 'x'; tiers are 0, 13, 16, 25, 31, 39`.
 
 ### ClassRec
 
@@ -63,7 +80,8 @@ order, `combat.dmg_taken`→+0x4C, `combat.resist[0..5]`→+0x4D..+0x52, `combat
 `combat.weapon_power`→+0x54, `combat.x55`→+0x55, `combat.x56`→+0x56.
 
 `name` for a vanilla class whose name is a bitmap strip (`0x81 NN`): engine returns the text from
-`kStripText[NN]` (src/kol_unit_data.cpp:159-370; NN = strip index) with `name_is_strip: true`.
+`kStripText[NN]` (in the stock recomp's source, `src/kol_unit_data.cpp`; not part of this
+repository) with `name_is_strip: true`.
 `help` is decoded text, lines separated by `\n` (page = 2 lines). If an undecodable code appears,
 engine marks `help_editable: false` (UI shows a warning). Unedited strings are never rewritten.
 
@@ -103,35 +121,62 @@ from the vanilla/template row (not in the model).
   11,13,14,15,16,17,18,19,21,22 (engine's `default_model` might expose `templates` list; UI can
   hardcode 1,3,5,7,9,11,13,14,15,16,17,18,19,21,22 plus 33,34,49... — engine validates:
   template id in 1..59, non-sparse).
-- New class is added to the class-change grid: ids appended to the odd & even candidate lists,
-  both tabs' counts become 14+N, and to screen-15 group 7 (g7 list = [30,31,74] + new ids, count
-  3+N). Applies when at least one new class exists; otherwise the grid/g7 regions are untouched.
+- New class is added to the class-change grid: ids appended to the odd & even candidate lists
+  (N = number of new classes, at most 4 → 14+N = 18 entries), both tabs' counts become 14+N, and
+  to screen-15 group 7 (g7 list = [30,31,74] + new ids, count 3+N). Applies when at least one
+  new class exists; otherwise the grid/g7 regions are untouched.
 - New item: row at `0x08616F60 + 36*slot` = **template row copy**, then `nid` → next free name
   id, price, help id, kind, category, weight, phys, spell, str, int, agi, def_pct, elem_res.
-- Name ids for new content: `[345, 354, 424, 469, 295, 329, 353, 366, 427]`, allocated in order:
-  new classes (ascending slot) first, then new items (ascending slot). Max 4+5 = 9.
-- Help ids for new content: `[384 + k]` (384..392), same order: new classes then new items.
+- Name ids for new content: the nine `FREE_NIDS` `[345, 354, 424, 469, 295, 329, 353, 366, 427]`
+  are used first, in order: new classes (ascending slot) then new items (ascending slot). When
+  those are used up, further names take **name ids 489–1318** (`NAME_EXT_IDS = 830`, ids
+  `489 + k`): each costs one 4-byte pointer in the freed `0x08623E1C` region and a string in the
+  tail blob. The ids cannot run out in practice: at most 285 distinct names can be needed in one
+  build (12 new entries + 273 shared-name splits) against 839 available (9 + 830); the build would
+  refuse ("no free name id left") only if they ever did. Using any id ≥ 489 triggers the
+  character-name pool relocation (below).
+- Help ids for new content: the 26 `NEW_HELP_IDS` — `384..399, 230, 238, 246, 254, 291..296` —
+  same order: new classes then new items. Identical help texts share one id. If a new text needs
+  an id and none is left, the build stops and names the entry; when an existing shared help id
+  is edited alone and no spare is left, the build reports "help id N is shared and no spare help
+  id is left".
 - Names: new/changed name text → string written in the tail free space (free region
   `0x087D6A2E..0x08800000` confirmed all zero in stock ROM); the pointer at
   `0x08623678 + 4*nid` is set. Unchanged names are left alone.
+- Name extension (only when some name id ≥ 489 is used): the 830-entry **character-name string
+  pool** at `0x08623E1C` (5,820 B) is copied to the tail at `0x087F0000` (`TAIL_CHARNAMES`), all
+  830 pointers at `0x086254D8` are retargeted to it, and the freed bytes (`0x08623E1C` on) are
+  used as new name pointers, 4 bytes per id from 489 up (only the ids the model uses are
+  written). The rest of the old pool stays in place, unreferenced.
 - Helps: if any help text differs from vanilla or there is new content, **relocate help bank1**
   to the tail (table 512 u16 + `FF FF` + old text blob verbatim + appended new/edited entries;
   offsets = `0x402 + position_in_blob`; must stay `< 0x10000`). Retarget the 18 literal-pool words
-  (see BUILD.md §Help: 0x0802B260, 0x0802B330, 0x08043D5C, 0x08044C30, 0x08046DB0, 0x0805FB94,
+  in the code region — data words the game reads, accepted by the recompiler's code check (see
+  BUILD.md §Help: 0x0802B260, 0x0802B330, 0x08043D5C, 0x08044C30, 0x08046DB0, 0x0805FB94,
   0x08079564, 0x0807A608, 0x0807B67C, 0x0807C9AC, 0x0807DF78, 0x081281B0, 0x0812929C,
   0x0812C1FC, 0x08132F9C, 0x08135120, 0x081351B4, 0x081356C8 — engine should verify each word
   == 0x0874B6DC on the stock ROM). If nothing changed in helps and no new content: untouched.
 - Stock: if `stock` equals the vanilla mapping (same groups, same order) and no new item is
   listed in it → T1/T2/8-list untouched. Otherwise relocate T1 (with the model's groups/order),
-  T2 & the 8-item list, and retarget their pool words (BUILD.md §T1/T2/8-list: T1 words at
+  T2 & the 8-item list, and retarget their pool words — likewise data words in the code region
+  (BUILD.md §T1/T2/8-list: T1 words at
   0x08130E98, 0x08131284, 0x081316D0, 0x081317D8, 0x08131854; 8-list at 0x08130F64, 0x08131294,
   0x081313C4; T2 at 0x081316CC, 0x08131850).
 - Tail layout (all zero in stock ROM; matches the validated rev6 layout so a rev6-equivalent
-  model rebuilds the rev6 ROM byte-for-byte):
-  names @0x087D7000 (0x200), T2 @0x087D7200 (140 B), 8-list @0x087D7300 (8 B), odd list
-  @0x087D7420 (36 B), even list @0x087D7440 (36 B), g7 p1 @0x087D7460, g7 p2 @0x087D7480
-  (u16 lists, 14 B each), T1 @0x087D7500 (≤ 0x1000), help bank1 @0x087E0000 (≤ 0x10000).
-  All < 0x08800000. (Golden test: the rev6-equivalent model must rebuild patched ROM sha1
+  model rebuilds the rev6 ROM byte-for-byte). Source of truth: the `TAIL_*` block in
+  `engine.py`; every allocation is below `TAIL_LIMIT` `0x08800000`:
+  - names at `TAIL_NAMES` `0x087D7000` (room to `0x087D7100`; overflow at `TAIL_NAME_OVERFLOW`
+    `0x087D8000`)
+  - grid candidate lists: odd `TAIL_ODD` `0x087D7100` (18 u16 = 36 B) and even `TAIL_EVEN`
+    `0x087D7140` (18 u16 = 36 B) — the new classes are appended to both
+  - shop stock: T2 `TAIL_T2` `0x087D7200` (140 B), 8-item list `TAIL_EIGHT` `0x087D7300`
+    (8 B), T1 `TAIL_T1` `0x087D7500` (≤ 0x1000 B)
+  - screen-15 group 7 lists: p1 `TAIL_G7_P1` `0x087D7460` (14 B; `TAIL_G7_P1_BIG`
+    `0x087D7400` when more than 16 entries) and p2 `TAIL_G7_P2` `0x087D7480` (u16 lists)
+  - help bank1 relocated at `TAIL_HELP` `0x087E0000` (≤ 0x10000 B)
+  - character-name pool at `TAIL_CHARNAMES` `0x087F0000` (5,820 B = 0x16BC), written only when
+    a name id ≥ 489 is used (its 830 pointers at `0x086254D8` are retargeted)
+  (Golden test: the rev6-equivalent model must rebuild patched ROM sha1
   `098968c2500e34346bc7a0473491c06d24b483b8`; see `tests/rev6_model.json`.)
 - Empty diff: if the model equals the vanilla model, `build` returns `ok: true`, `ips: null`,
   `bps: null`, `rom: stock`, `report.changed_bytes = 0` and a note "nothing changed".
@@ -146,7 +191,8 @@ from the vanilla/template row (not in the model).
   **help** lines: A-Z, a-z, 0-9, space→0x89, `.`=0x40, `,`=0x41, `:`=0x42, `'`=0x46, `(`=0x47,
   `)`=0x48, `+`=0x4B, `-`=0x4C, `~`=0x4E; each line ≤ 32 chars; page = 2 lines: line1 + `0x88`
   + line2, page ends `0x8E 0x8A`; a single-line page is just the line + `0x8E 0x8A` (or `0x8D 0x8A`
-  for the last page); entry starts `21 00`, ends `0xFF` (build_final.py `enc_help_*`).
+  for the last page); entry starts `21 00`, ends `0xFF` (the stock build's `enc_help_*`; the
+  stock recomp's `build_final.py` and its source are not part of this repository).
   Engine validates and returns clear `errors` for bad chars/overlong lines.
 
 ### Engine API (exact)
@@ -155,8 +201,11 @@ from the vanilla/template row (not in the model).
 BASE_SHA1 = "85a46320a31f16f5c6dda27fc094edd078dbe43d"
 FREE_NIDS = [345, 354, 424, 469, 295, 329, 353, 366, 427]
 NEW_CLASS_SLOTS = [60, 61, 62, 63]
-NEW_ITEM_SLOTS = [192, 193, 194, 195, 196]
-NEW_HELP_IDS = [384, 385, 386, 387, 388, 389, 390, 391, 392]
+NEW_ITEM_SLOTS = list(range(192, 200))          # 192..199
+NEW_HELP_IDS = list(range(384, 400)) + [230, 238, 246, 254, 291, 292, 293, 294, 295, 296]  # 26 spare ids
+NAME_COUNT = 489
+NAME_EXT_IDS = 830                              # name ids 489..1318 (the freed character-name pool)
+ITEM_COUNT = 200                                # 0..191 vanilla, 192..199 new-item slots
 
 def load_rom(path: str) -> dict
     # {"ok": bool, "path": str, "sha1": str, "error": str|None}
@@ -170,53 +219,78 @@ def build(rom: bytes, model: dict) -> dict
     #             "new_classes":[ids], "new_items":[ids],
     #             "name_ids":{nid:text}, "help_ids":{hid:label}, "notes":[str]}}
 def icon_png(rom: bytes, item_id: int) -> bytes
-    # 64x64 RGBA PNG (16x16 icon scaled x4, nearest). Icon = picture index item_id:
+    # item_id 0..199. 64x64 RGBA PNG (16x16 icon scaled x4, nearest). Icon = picture index item_id:
     # header 0x08724208: u16 size 0x1A0; palette bank = u16[hdr+4+pic*2] >> 4; tiles =
     # hdr+0x1A0+pic*128 (128 B, 4bpp, 16x16, 2 tiles); colour i from palette at
     # 0x0861E288 + bank*32 + i*2 (BGR555 -> RGB888); colour 0 transparent alpha 0.
 def template_classes(rom: bytes) -> list[int]   # valid clone templates (non-sparse classes)
 def template_items(rom: bytes) -> list[int]     # valid item clone templates (1..191, name != None)
+def class_chibi_png(rom: bytes, class_id: int) -> bytes|None
+    # 16x32 class-change-grid figure (RGBA PNG); None for classes with no decoded sprite
 ```
 
 `build` must be deterministic (same model → same ROM/patch bytes), never write code bytes, and
-validate that every changed range is one of the allowed data regions / pool words listed above.
-Engine errors must be human-readable (they are shown in the UI).
+never write instruction bytes (it writes data tables and retargets the 28 literal pointer words
+the game reads in its code pools — 112 B when the help/T1/T2/8-list tables move — which the
+recompiler's code check accepts as data), and validate that every changed range is one of the
+allowed data regions / pool words listed above. Engine errors must be human-readable (they are
+shown in the UI).
 
 ## HTTP API (studio.py)
 
-All JSON unless noted. Errors: `{"ok": false, "error": "..."}` with HTTP 200 (keep it simple).
+All `/api/...` JSON responses unless noted. Handler/validation errors are `{"ok": false, "error":
+"..."}` with HTTP 200; an unknown path is 404 (plain text), a wrong method 405 (JSON under
+`/api/`, plain text elsewhere), a POST without a JSON content type 415 plain text (except
+`/api/rom/upload`, which takes `application/octet-stream` or JSON). Every response carries
+`Cache-Control: no-store`. Requests are local-only: the `Host` header must be loopback (else
+403), and writes (POST/DELETE) with a foreign `Origin` or `Sec-Fetch-Site` are rejected (403).
 
-- `GET /` → `ui/index.html`; `/app.js`, `/style.css` static; `/api/icon/<id>.png` → icon PNG.
-- `GET /api/health` → `{"ok": true, "version": "..."}`
-- `GET /api/rom/auto` → `{"candidates": [{"path","sha1","ok"}...]}` (search order below)
-- `POST /api/rom` body `{"path": "..."}` → `{"ok", "rom": {"path","sha1"}, "model": {...}}`
-  (matches path against auto candidates when `path` omitted; verifies sha1; on failure
-  `{"ok": false, "error"}`).
-- `POST /api/rom/upload` raw ROM bytes (application/octet-stream) → same as above (saved to
-  `data/totkol.gba`).
-- `POST /api/build` body `{"model": {...}}` → `{"ok", "errors": [...], "model_ok": bool,
-  "report": {...}}` (no artifact bytes in JSON; artifacts written to
-  `out/<base>.ips|.bps|.gba|report.txt`; the same report is returned).
-- `POST /api/install` body `{"model": {...}, "name": "MyMod"}` → builds, copies `.ips` to
-  `%APPDATA%\KnightOfLodisRecomp\mod\<name>.ips` (moves any other files in that folder to
-  `mod\disabled\`), returns `{"ok", "install_path", "moved": [...], "report"}`.
-- `GET /api/download/<ips|bps|rom|report>` → last build's file (Content-Disposition attachment).
-- `GET /api/projects` → `{"projects": ["name", ...]}`; `POST /api/projects/<name>` body
-  `{"model": {...}}`; `GET /api/projects/<name>` → `{"model": {...}}`; `DELETE`.
-  (`autosave` is written by `build`).
+- Static: `GET /` and `/index.html` → `ui/index.html`; `/app.js`, `/style.css`; `/favicon.ico`
+  → 204.
+- `GET /api/health` → `{"ok": true, "version": "1.0", "base_sha1": ..., "rom_loaded": bool,
+  "rom_path": str|None, "engine": "ok"|"missing: ...", "engine_file": ...}`
+- `GET /api/rom/auto` → `{"ok": true, "candidates": [{"path","sha1","ok"}...]}` (search order
+  below; `sha1`/`ok` are read for files that exist).
+- `POST /api/rom` body `{"path": "..."}` (or `?path=...`; a bare filename matches an auto
+  candidate) → loads that ROM, or the first `ok` auto candidate when `path` is omitted; returns
+  the `load_rom_bytes` result (`{"ok": true, "rom": {"path","sha1"}, "model": {...}, ...}`); on
+  failure `{"ok": false, "error"}` (`ROM file not found`, `no stock ROM found`, ...).
+- `POST /api/rom/upload` raw ROM bytes (`application/octet-stream`; JSON content type passes the
+  guard but the body is still the raw ROM bytes) → same response as `POST /api/rom`; a valid
+  stock USA ROM is saved to `data/totkol.gba` (a refused upload leaves the stored copy
+  untouched).
+- `POST /api/build` body `{"model": {...}, "name": "MyMod"}` (`name` optional) → `{"ok",
+  "errors": [...], "report": {...}, "name": ...}` (no artifact bytes in JSON; artifacts written
+  to `out/<name>.ips|.bps|.gba|report.txt`; the report is the `engine.build` report).
+- `POST /api/install` body `{"model": {...}, "name": "MyMod"}` (`name` optional) → builds (as
+  above), copies the `.ips` to `%APPDATA%\KnightOfLodisRecomp\mod\<name>.ips` (the test
+  override `KOL_STUDIO_APPDATA` redirects `%APPDATA%`), moves other `.ips`/`.bps`/`.ups` files
+  in `mod\` to `mod\disabled\`, returns `{"ok", "install_path", "moved": [...], "mod_dir",
+  "report", "name"}`.
+- `GET /api/download/<ips|bps|rom|report>` → last build's file (Content-Disposition attachment;
+  the kind may also be given as `?kind=`; `txt` is the report too); missing/no build → 404 plain
+  text.
+- `GET /api/icon/<id>.png` → 64×64 item-icon PNG (`engine.icon_png`); bad id or no ROM → 404
+  plain text.
+- `GET /api/class-sprite/<id>.png` → 16×32 class-chibi PNG (`engine.class_chibi_png`); a class
+  with no decoded sprite or no ROM → 404 plain text.
+- `GET /api/projects` → `{"ok": true, "projects": ["name", ...]}`; `POST
+  /api/projects/<name>` body `{"model": {...}}` → `{"ok", "name", "saved_at"}`; `GET
+  /api/projects/<name>` → `{"ok", "name", "saved_at", "model": {...}}`; `DELETE
+  /api/projects/<name>` → `{"ok": true}` or error. (`autosave` is written by a build.)
 
 ## UI (ui/)
 
 Single page, offline, dark theme, no external resources. Tabs/sections:
 **Classes**, **Items**, **Shop stock**, **Build & Install**; header: app title, ROM status,
 project actions (New / Open / Save as).
-- Classes: searchable list of the 85 slots (slot 60–63: "Create class…" when not `new`), editor
+- Classes: searchable list of the 85 slots (slots 60–63: "Create class…" when not `new`), editor
   for the selected class: name, help (textarea; line-length hint + char counter), appearance
   dropdown (`art_class`), tree, flags (hex + "selectable in class change" note), race,
   requirements (hp/mp/str/int/agi + extra_a/extra_b/pre_a/pre_b), growth table (5 rows:
   base + per-level), combat fields. Buttons: Create in empty slot (template picker), Delete new
   class, Reset to vanilla. New classes badge "NEW".
-- Items: searchable list of 197 slots (192–196: "Create item…" when not `new`), icon preview
+- Items: searchable list of 200 slots (192–199: "Create item…" when not `new`), icon preview
   (`/api/icon/<id>.png`), editor: name, help, price, kind (labelled dropdown), category, weight,
   phys, spell, str/int/agi, def_pct, elem_res[6]; "Shop stock" tier select for this item
   (none / tier "0", "13", "16", "25", "31", "39"); Create (template picker), Delete, Reset.
@@ -231,8 +305,8 @@ project actions (New / Open / Save as).
 
 ## Auto-detect ROM candidates (studio.py)
 
-`%APPDATA%\KnightOfLodisRecomp\totkol.gba`, `tools\kol_studio\data\totkol.gba`,
+`%APPDATA%\KnightOfLodisRecomp\totkol.gba`, `data\totkol.gba` (this folder),
 `%USERPROFILE%\Documents\Recomp\roms\GBA\*.gba`, `%USERPROFILE%\Downloads\*.gba`,
-`%USERPROFILE%\Downloads\**\*.gba`, `%APPDATA%\KnightOfLodisRecomp\japan\*.gba`,
-game folder searched at `C:\Users\Matheus\Games\KnightOfLodisRecomp\**\totkol.gba` if present
-(only candidates whose sha1 is the base ROM are marked ok; others listed with their sha1).
+`%USERPROFILE%\Downloads\**\*.gba` (first 40), `%APPDATA%\KnightOfLodisRecomp\japan\*.gba`, then
+a `Games\**\totkol.gba` search under the user profile and `C:\Games` if present (only candidates
+whose sha1 is the base ROM are marked ok; others are listed with their sha1).

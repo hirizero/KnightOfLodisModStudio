@@ -1,7 +1,9 @@
-"""Tests for tools/kol_studio/engine.py.
+"""Tests for engine.py (Knight of Lodis Mod Studio).
 
-Run from anywhere:  python tools/kol_studio/tests/test_engine.py
-Base ROM: $KOL_BASE_ROM or the local scratch copy of the stock USA ROM.
+Run from the project root:  python tests/test_engine.py
+
+The stock USA ROM is found automatically (see tests/_testenv.py); if none is
+found the suite prints a SKIP line and exits 0.
 """
 import copy
 import hashlib
@@ -16,46 +18,36 @@ import zlib
 HERE = os.path.dirname(os.path.abspath(__file__))
 STUDIO = os.path.dirname(HERE)
 sys.path.insert(0, STUDIO)
+sys.path.insert(0, HERE)
 import engine as E  # noqa: E402
+from _testenv import STOCK_SHA1, find_rom, need_rom  # noqa: E402
 
-BASE_SHA1 = "85a46320a31f16f5c6dda27fc094edd078dbe43d"
+BASE_SHA1 = STOCK_SHA1
 REV6_SHA1 = "098968c2500e34346bc7a0473491c06d24b483b8"
-def _find_rom() -> str:
-    env = os.environ.get("KOL_BASE_ROM")
-    if env:
-        return env
-    cands = [
-        os.path.join(os.environ.get("APPDATA", ""), "KnightOfLodisRecomp", "totkol.gba"),
-        os.path.join(os.path.expanduser("~"), "Documents", "Recomp", "roms", "GBA", "Tactics Ogre - The Knight of Lodis (USA).gba"),
-        r"C:\Users\Matheus\AppData\Local\Temp\kol_swarm\patch\base\totkol.gba",
-    ]
-    for c in cands:
-        if os.path.isfile(c):
-            return c
-    return cands[-1]
 
 
-BASE_PATH = _find_rom()
+BASE_PATH = None
 BASE = None
 
-# Where a data-only patch may change bytes: class table, item table, name
-# strings, name pointer table, old help bank1, old T1/T2/8-list, g7 pointers and
-# count, grid tabs, and the free tail (T1/T2/8-list copies, lists, names, help
-# bank1 at 0x087E0000, help bank2 at 0x087F8000).  Help pool words are allowed
-# at their exact addresses, and so is the second help bank's data word.
+# Where a data-only patch may change bytes: the same data regions engine.py's
+# _allowed_write() permits.  That is the class table, the item table (stock rows
+# 0..191 and the new-item slots 192..199), the name pointers/strings and the
+# extended-name region, the character-name pointer table, the screen-15 g7
+# pointers/count, the class-change grid table, the 28 help/shop pool pointer
+# words (HELP_POOLS + T1_POOLS + T2_POOLS + E8_POOLS, at their exact addresses),
+# and the free tail from 0x087D6A2E (lists, names, the relocated help bank1 at
+# 0x087E0000 and the character-name pool copy at 0x087F0000).  No code region
+# and none of the old stock locations (old help bank1 0x0874B6DC, old T1/T2/
+# 8-list 0x086224E4..) may change.
 ALLOWED = [
-    (0x08615228, 0x08616F60),   # class table
-    (0x08616F60, 0x08618A60),   # item table
-    (0x08618A60, 0x08618C40),   # new item rows 192..199 (the old JP text region head, unused)
-    (0x08622A18, 0x08623E1C),   # name strings + pointers
-    (0x08623E1C, 0x086254D8),   # freed character-name string pool: extended name pointers 489+
-    (0x086254D8, 0x086261D0),   # character-name pointer table (retargeted when names 489+ are used)
-    (0x0874B6DC, 0x0875976C),   # old help bank1 (never changed in practice)
-    (0x086224E4, 0x08622598),   # old T1 + terminator
-    (0x08622584, 0x08622618),   # old 8-list + T2
-    (0x0860E228, 0x0860E232),   # screen-15 g7 p1/p2 pointers + count
+    (0x08615228, 0x08616F60),   # class table (85 * 0x58)
+    (0x08616F60, 0x08618B80),   # item table (200 * 36: stock rows 0..191 + new-item slots 192..199)
+    (0x08623678, 0x08623E1C),   # name pointer table (489 * 4) + name strings
+    (0x08623E1C, 0x086254D8),   # extended name pointers 489+ (freed character-name pool bytes)
+    (0x086254D8, 0x086261D0),   # character-name pointer table (retargeted to 0x087F0000)
+    (0x0860E228, 0x0860E234),   # screen-15 g7 p1/p2 pointers + count
     (0x0860E2A8, 0x0860E2D8),   # grid table (tab0, tab1, tab2)
-    (0x087D7000, 0x08800000),   # free tail (rev6 layout + help bank1)
+    (0x087D6A2E, 0x08800000),   # free tail: lists, names, help bank1 at 0x087E0000, char names at 0x087F0000
 ]
 HELP_POOLS = [0x0802B260, 0x0802B330, 0x08043D5C, 0x08044C30, 0x08046DB0,
               0x0805FB94, 0x08079564, 0x0807A608, 0x0807B67C, 0x0807C9AC,
@@ -67,9 +59,11 @@ E8_POOLS = [0x08130F64, 0x08131294, 0x081313C4]
 
 
 def setUpModule():
-    global BASE
-    if not os.path.isfile(BASE_PATH):
-        raise unittest.SkipTest("base ROM not found: %s (set KOL_BASE_ROM)" % BASE_PATH)
+    global BASE, BASE_PATH
+    BASE_PATH = find_rom()
+    if BASE_PATH is None:
+        print("SKIP test_engine: no stock USA ROM found (set KOL_BASE_ROM or put it in the game folder / data/totkol.gba)")
+        raise unittest.SkipTest("no stock USA ROM found")
     with open(BASE_PATH, "rb") as f:
         BASE = f.read()
     if hashlib.sha1(BASE).hexdigest() != BASE_SHA1:
@@ -1021,4 +1015,5 @@ class EngineTests(unittest.TestCase):
 
 
 if __name__ == "__main__":
+    need_rom("test_engine")
     unittest.main(verbosity=2)

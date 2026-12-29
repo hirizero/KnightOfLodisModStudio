@@ -2,6 +2,9 @@
 __pycache__/
 *.pyc
 
+# Temporary files from atomic writes (studio.py writes *.part, then renames)
+*.part
+
 # Your ROM copy and the studio's working folders - never part of the repository
 /data/
 /out/

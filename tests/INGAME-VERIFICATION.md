@@ -1,10 +1,11 @@
 # Studio-built patches — in-game verification (play, 17:37–18:09)
 
-Base ROM: `C:\Users\Matheus\Documents\Recomp\roms\GBA\Tactics Ogre - The Knight of Lodis (USA).gba` (sha1 85a46320…; any copy of the stock USA ROM works).
-Engine: `tools\kol_studio\engine.py` (repo root). `engine.load_rom(path)` returns a dict; pass ROM **bytes** to `engine.build`.
+Base ROM: the stock USA ROM, `Tactics Ogre - The Knight of Lodis (USA).gba` (sha1 85a46320…; any copy of the stock USA ROM works).
+Engine: `engine.py` at the repository root. `engine.load_rom(path)` returns a dict; pass ROM **bytes** to `engine.build`.
+Scratch folders (`play\...`, `pdir\...`) and the states and replays they held are from the QA run and are not shipped; the screenshots named below are in `ExampleMod/screenshots/`.
 
 ## Golden
-`engine.build(open(base,'rb').read(), tests\rev6_model.json)` → ok True, IPS 60948 B, sha1 **f32769d85c41e7c00f023b58af80794f70bbaeac** = the rev6 patch (history; rev7 is the current deliverable in `ExampleMod\NewClassesAndItems.ips`); patched ROM sha1 **098968c2500e34346bc7a0473491c06d24b483b8**.
+`engine.build(open(base,'rb').read(), tests/rev6_model.json)` → ok True, IPS 60948 B, sha1 **f32769d85c41e7c00f023b58af80794f70bbaeac** = the rev6 patch (history; rev7 is the current deliverable in `ExampleMod/NewClassesAndItems.ips`); patched ROM sha1 **098968c2500e34346bc7a0473491c06d24b483b8**.
 
 ## State identity
 A state saved on the base ROM loads on a patched ROM once the 40 ASCII hex chars at file offset **0x08..0x30** are replaced by the patched ROM's sha1 (0x08..0x2C is wrong: the file grows by 4 bytes → `snapshot: impossible section count`). Helper used: `rewrite(src,dst,sha)` (keep 651728 B).

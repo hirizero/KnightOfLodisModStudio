@@ -60,6 +60,17 @@ Model notes (engine decisions):
     name / escape codes) decode with {?} / {name} and ``help_editable: false``.
   * Name fonts: A-Z a-z 0-9 space ' - ; the help font also accepts
     ! ? & = " … plus the contract's . , : ' ( ) + - ~.
+  * Unknown fields are validation errors.  The model holds only the keys in
+    MODEL_KEYS; a class record only CLASS_KEYS; an item record only ITEM_KEYS;
+    ``req`` / ``growth`` / ``combat`` only REQ_KEYS / GROWTH_KEYS / COMBAT_KEYS
+    (see the constants below).  Build reports any other key as
+    "unknown field ... (allowed: ...)" naming the field and its location, so a
+    misspelled field cannot silently fall back to its default.  Keys starting
+    with "_" are reserved for comments and are ignored at every level (the
+    model, class/item records, req/growth/combat, stock, and the classes/items
+    maps).  ``stock`` is a flat ``{tier: [item ids]}`` map: an unknown tier is
+    reported as ``stock: bad tier ...``; ``name_ids`` / ``help_ids`` exist
+    only in the build report (output), not in the model.
 """
 
 import binascii
@@ -927,6 +938,8 @@ def _sub(errs, where, obj, key):
 def _check_slot_keys(errs, table, count, what):
     seen = set()
     for k in table:
+        if isinstance(k, str) and k.startswith("_"):
+            continue  # a _-prefixed key is a comment, not a slot
         kk = None
         if isinstance(k, int) and not isinstance(k, bool):
             kk = k
@@ -940,6 +953,50 @@ def _check_slot_keys(errs, table, count, what):
     if missing:
         shown = ", ".join(str(m) for m in missing[:8]) + (" ..." if len(missing) > 8 else "")
         errs.append("model.%s is missing slot(s): %s" % (what, shown))
+
+
+# ── unknown-key checking ────────────────────────────────────────────────────
+# What build() reads at each level of the model.  The informational keys that
+# follow are never read by the engine, but default_model() emits them and the
+# editor round-trips them, so they are part of the model shape:
+#   id, name_is_strip  the record's slot and whether the vanilla name is a
+#                      strip-encoded one (the engine derives both itself)
+#   help_id            informational for vanilla records (see Model notes)
+#   help_editable      false when the vanilla help cannot be edited
+#   base, variant_of, counterpart   vanilla class metadata (default_model)
+MODEL_KEYS = ("schema", "classes", "items", "stock")
+CLASS_KEYS = (
+    "new", "name", "help", "tree", "flags", "race", "art_class", "req",
+    "growth", "combat", "template", "id", "name_is_strip", "help_id",
+    "help_editable", "base", "variant_of", "counterpart",
+)
+ITEM_KEYS = (
+    "new", "name", "help", "template", "price", "kind", "category", "weight",
+    "phys", "spell", "str", "int", "agi", "def_pct", "elem_res", "id",
+    "name_is_strip", "help_id", "help_editable",
+)
+REQ_KEYS = ("pre_a", "pre_b", "hp", "mp", "str", "int", "agi", "extra_a", "extra_b")
+GROWTH_KEYS = ("hp", "mp", "str", "int", "agi")
+COMBAT_KEYS = ("dmg_taken", "resist", "innate", "weapon_power", "x55", "x56")
+
+
+def _check_keys(errs, obj, allowed, where=None):
+    """Append an error for every key of obj that is not allowed.
+
+    where is None for the top-level model; otherwise a location such as
+    "class 5", "class 5: req" or "item 3".  Keys starting with "_" are
+    reserved for comments and are always ignored.  Linear in len(obj).
+    """
+    for key in obj:
+        if isinstance(key, str) and key.startswith("_"):
+            continue
+        if key in allowed:
+            continue
+        listing = ", ".join(allowed)
+        if where is None:
+            errs.append("unknown field %r in the model (allowed: %s)" % (key, listing))
+        else:
+            errs.append("%s: unknown field %r (allowed: %s)" % (where, key, listing))
 
 
 # ── build ───────────────────────────────────────────────────────────────────
@@ -968,11 +1025,13 @@ def _build(rom, model):
         return _fail(["model must be a JSON object"])
     if model.get("schema", SCHEMA) != SCHEMA:
         return _fail(["unsupported model schema %r; expected %d" % (model.get("schema"), SCHEMA)])
+    _check_keys(errs, model, MODEL_KEYS)
     classes = model.get("classes")
     items = model.get("items")
     stock_in = model.get("stock")
     if not isinstance(classes, dict) or not isinstance(items, dict) or not isinstance(stock_in, dict):
-        return _fail(["model must have the objects: classes, items, stock"])
+        errs.append("model must have the objects: classes, items, stock")
+        return _fail(errs)
 
     stock = _Stock(rom)
     # older projects (before the extra item slots 197..199 existed) lack
@@ -988,6 +1047,8 @@ def _build(rom, model):
     tiers = {}
     vanilla_tiers = {0, 13, 16, 25, 31, 39}
     for k, v in stock_in.items():
+        if isinstance(k, str) and k.startswith("_"):
+            continue  # a _-prefixed key is a comment, not a tier
         n = None
         if isinstance(k, bool):
             n = None
@@ -1034,6 +1095,7 @@ def _build(rom, model):
             errs.append("%s: record is missing or not an object" % where)
             cls_data.append(None)
             continue
+        _check_keys(errs, rec, CLASS_KEYS, where)
         is_new = rec.get("new", False)
         if not isinstance(is_new, bool):
             errs.append("%s: new must be true or false" % where)
@@ -1064,6 +1126,7 @@ def _build(rom, model):
         if art_class != 0 and art_class not in stock.art_by_class:
             errs.append("%s: art_class %d has no artwork; use 0 (none) or a class 1..63" % (where, art_class))
         req = _sub(errs, where, rec, "req")
+        _check_keys(errs, req, REQ_KEYS, where + ": req")
         pre_a = _get_int(errs, where, req, "pre_a", 0, 255, 0)
         pre_b = _get_int(errs, where, req, "pre_b", 0, 255, 0)
         hp = _get_int(errs, where, req, "hp", 0, 0xFFFF, 0)
@@ -1074,10 +1137,12 @@ def _build(rom, model):
         extra_a = _get_int(errs, where, req, "extra_a", 0, 255, 0)
         extra_b = _get_int(errs, where, req, "extra_b", 0, 255, 0)
         gr = _sub(errs, where, rec, "growth")
+        _check_keys(errs, gr, GROWTH_KEYS, where + ": growth")
         growth = {}
         for k in ("hp", "mp", "str", "int", "agi"):
             growth[k] = _get_list(errs, where, gr, k, 2, 0, 255, [0, 0])
         cb = _sub(errs, where, rec, "combat")
+        _check_keys(errs, cb, COMBAT_KEYS, where + ": combat")
         dmg = _get_int(errs, where, cb, "dmg_taken", 0, 255, 0)
         resist = _get_list(errs, where, cb, "resist", 6, 0, 255, [0] * 6)
         innate = _get_int(errs, where, cb, "innate", 0, 255, 0)
@@ -1120,6 +1185,7 @@ def _build(rom, model):
         if not isinstance(rec, dict):
             errs.append("%s: record is missing or not an object" % where)
             continue
+        _check_keys(errs, rec, ITEM_KEYS, where)
         is_new = rec.get("new", False)
         if not isinstance(is_new, bool):
             errs.append("%s: new must be true or false" % where)

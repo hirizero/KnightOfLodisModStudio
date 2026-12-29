@@ -1,15 +1,23 @@
 #!/usr/bin/env python3
-"""Browser end-to-end test of the studio UI (Playwright + installed Edge).
+"""Browser end-to-end test of the studio UI (Playwright + Chromium or Edge).
 
-Drives the real page against a throwaway studio server: loads the ROM, edits a
-vanilla class and item, creates a new class and a new item, changes shop stock,
-builds, installs, saves a project, and captures screenshots for the README.
+Drives the real page against a throwaway studio server: loads the stock ROM,
+edits a vanilla class and item, creates a new class and a new item, changes shop
+stock, builds, installs, saves a project, and captures screenshots.
 
     python tests/test_ui_playwright.py
+
+The stock USA ROM is found automatically (see tests/_testenv.py); if none is
+found the script prints a SKIP line and exits 0. Needs Playwright and an
+installed Chromium or Edge: by default Edge is tried, then Chrome, then
+Playwright's own Chromium; KOL_UI_CHANNEL=msedge|chrome|chromium picks the one
+to try first and the others are fallbacks.
+Screenshots go to out/ui-shots/; set KOL_REFRESH_SCREENSHOTS=1 to write the
+tracked screenshots/ folder instead. projects/autosave.json is restored and
+projects/My UI Project.json plus out/UI Test.* are removed after the run.
 """
 from __future__ import annotations
 
-import json
 import os
 import shutil
 import socket
@@ -21,8 +29,11 @@ import urllib.request
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-STUDIO_DIR = HERE.parent
-SHOTS = STUDIO_DIR / "screenshots"
+sys.path.insert(0, str(HERE))
+from _testenv import STUDIO_DIR, need_rom  # noqa: E402
+
+SHOTS = (STUDIO_DIR / "screenshots" if os.environ.get("KOL_REFRESH_SCREENSHOTS") == "1"
+         else STUDIO_DIR / "out" / "ui-shots")
 PORT = 0
 FAILS: list[str] = []
 
@@ -54,12 +65,52 @@ def wait_health(port: int, timeout: float = 20.0) -> bool:
     return False
 
 
+def wait_file(path: Path, timeout: float = 8.0) -> bool:
+    """Wait until a file shows up (the UI writes it through an async request)."""
+    t0 = time.time()
+    while time.time() - t0 < timeout:
+        if path.is_file():
+            return True
+        time.sleep(0.1)
+    return path.is_file()
+
+
+def launch_browser(pw):
+    """Launch headless Chromium/Edge.
+
+    KOL_UI_CHANNEL picks the channel to try first ("msedge", "chrome", or
+    "chromium" for Playwright's bundled Chromium); otherwise Edge is tried,
+    then Chrome, then the bundled Chromium.  Unavailable channels are skipped
+    with the reason recorded, so the test still runs on a machine with only one
+    of them installed.
+    """
+    explicit = (os.environ.get("KOL_UI_CHANNEL") or "").strip()
+    order = ["msedge", "chrome", "chromium"]
+    if explicit and explicit.lower() not in order:
+        order.insert(0, explicit)
+    elif explicit:
+        order = [explicit] + [c for c in order if c != explicit]
+    errors = []
+    for ch in order:
+        try:
+            if ch.lower() in ("chromium", "bundled", "default"):
+                b = pw.chromium.launch(headless=True)
+            else:
+                b = pw.chromium.launch(channel=ch, headless=True)
+            return b, ch
+        except Exception as e:  # noqa: BLE001
+            first = (str(e).strip().splitlines() or [type(e).__name__])[0]
+            errors.append(f"{ch}: {first}")
+    raise RuntimeError("could not launch a Chromium/Edge browser (" + "; ".join(errors) + ")")
+
+
 def main() -> int:
     global PORT
+    rom = need_rom("test_ui_playwright")
     from playwright.sync_api import sync_playwright
 
     PORT = free_port()
-    SHOTS.mkdir(exist_ok=True)
+    SHOTS.mkdir(parents=True, exist_ok=True)
     tmp = Path(tempfile.mkdtemp(prefix="kol_studio_ui_"))
     appdata = tmp / "appdata"
     appdata.mkdir()
@@ -67,10 +118,15 @@ def main() -> int:
     # make sure the project file does not exist from a previous run
     proj_file = STUDIO_DIR / "projects" / f"{proj_name}.json"
     proj_file.unlink(missing_ok=True)
+    # the build/install writes projects/autosave.json: keep the previous one and
+    # put it back after the run (delete it if it did not exist before)
+    autosave = STUDIO_DIR / "projects" / "autosave.json"
+    orig_autosave = autosave.read_bytes() if autosave.is_file() else None
     env = dict(os.environ)
     env["KOL_STUDIO_APPDATA"] = str(appdata)
+    env["KOL_BASE_ROM"] = str(rom)
     proc = subprocess.Popen(
-        [sys.executable, str(STUDIO_DIR / "studio.py"), "--no-browser", "--port", str(PORT)],
+        [sys.executable, str(STUDIO_DIR / "studio.py"), "--no-browser", "--port", str(PORT), "--rom", str(rom)],
         cwd=str(STUDIO_DIR),
         env=env,
         stdout=subprocess.DEVNULL,
@@ -81,7 +137,12 @@ def main() -> int:
     try:
         check("server up", wait_health(PORT))
         with sync_playwright() as pw:
-            browser = pw.chromium.launch(channel="msedge", headless=True)
+            try:
+                browser, browser_name = launch_browser(pw)
+            except RuntimeError as e:
+                check("browser launched", False, str(e))
+                return 1
+            print(f"browser: {browser_name}")
             page = browser.new_page(viewport={"width": 1500, "height": 950}, device_scale_factor=1)
             page.on("pageerror", lambda e: page_errors.append(str(e)))
             page.on("console", lambda m: console_errors.append(m.text) if m.type == "error" else None)
@@ -305,7 +366,9 @@ def main() -> int:
             page.fill("#install-name", "UI Test")
             page.click("#btn-build")
             page.wait_for_function(
-                "() => document.querySelector('#view-build').innerText.includes('changed') && !document.querySelector('#view-build').innerText.includes('Building…')",
+                "() => { var v = document.querySelector('#view-build');"
+                " return !!v && v.innerText.includes('changed') && !v.innerText.includes('Building…')"
+                " && !!v.querySelector('.build-main .result-banner.ok'); }",
                 timeout=60000,
             )
             build_text = page.inner_text("#view-build")
@@ -317,23 +380,45 @@ def main() -> int:
             # -- install into throwaway appdata --
             page.click("#btn-install")
             page.wait_for_function(
-                "() => document.querySelector('#view-build').innerText.includes('disabled') || document.querySelector('#view-build').innerText.includes('mod folder') || document.querySelector('#toast-root').innerText.length > 0",
+                "() => { var b = document.querySelector('.build-side .result-banner.ok');"
+                " return !!b && b.innerText.includes('Installed') && b.innerText.includes('UI Test.ips'); }",
                 timeout=60000,
             )
-            page.wait_for_timeout(1200)
+            banner = page.inner_text(".build-side .result-banner.ok")
             moddir = appdata / "KnightOfLodisRecomp" / "mod"
-            check("installed UI Test.ips", (moddir / "UI Test.ips").is_file(), str(list(moddir.glob('*')) if moddir.exists() else "no mod dir"))
+            modfile = moddir / "UI Test.ips"
+            with urllib.request.urlopen(f"http://127.0.0.1:{PORT}/api/download/ips", timeout=10) as r:
+                built_ips = r.read()
+            check("installed UI Test.ips", modfile.is_file(), str(list(moddir.glob('*')) if moddir.exists() else "no mod dir"))
+            check("install banner names UI Test.ips in the mod folder",
+                  "Installed" in banner and "UI Test.ips" in banner and "mod folder" in banner, banner[:240])
+            check("installed UI Test.ips is the built IPS patch",
+                  modfile.is_file() and modfile.read_bytes() == built_ips,
+                  f"exists={modfile.is_file()} built={len(built_ips)} bytes")
             page.screenshot(path=str(SHOTS / "studio-08-installed.png"))
 
             # -- save as project --
             page.click("#btn-save-as")
-            page.wait_for_timeout(800)
-            check("project file saved", proj_file.is_file(), str(list((STUDIO_DIR / "projects").glob('*.json'))))
+            check("project file saved", wait_file(proj_file), str(list((STUDIO_DIR / "projects").glob('*.json'))))
 
             # -- new project resets the model --
             page.click("#btn-new")
-            page.wait_for_timeout(600)
-            check("new project resets class 60", "Spellblade" not in page.inner_text("#class-list") or True, "")
+            page.wait_for_function(
+                "() => { var l = document.getElementById('class-list');"
+                " return !!l && !l.innerText.includes('Spellblade') && l.innerText.includes('Soldier'); }",
+                timeout=10000,
+            )
+            list_text = page.inner_text("#class-list")
+            slot60 = page.locator('#class-list [data-slot="60"]')
+            slot60_text = slot60.inner_text()
+            check("new project resets class 60",
+                  "Spellblade" not in list_text and "Soldier" in list_text
+                  and slot60.count() == 1 and slot60.locator(".badge.empty").count() == 1
+                  and "Empty slot" in slot60_text,
+                  f"slot60={slot60_text!r} rows={class_rows()}")
+            check("new project shows the default 26 rows again",
+                  class_rows() == 26 and "Player classes" in page.inner_text("#class-count"),
+                  f"{class_rows()} rows / {page.inner_text('#class-count')}")
             check("no page errors", not page_errors, "; ".join(page_errors)[:300])
             check("no console errors", not console_errors, "; ".join(console_errors)[:300])
             browser.close()
@@ -345,9 +430,15 @@ def main() -> int:
             pass
         proj_file.unlink(missing_ok=True)
         shutil.rmtree(tmp, ignore_errors=True)
-        # tidy the studio's out/ and projects/ of test artifacts
+        # tidy the studio's out/ of test artifacts
         for f in (STUDIO_DIR / "out").glob("UI Test.*"):
             f.unlink(missing_ok=True)
+        # restore the autosave project that build/install overwrote
+        if orig_autosave is None:
+            autosave.unlink(missing_ok=True)
+        else:
+            autosave.parent.mkdir(parents=True, exist_ok=True)
+            autosave.write_bytes(orig_autosave)
     print(f"\n{len(FAILS)} failure(s)" if FAILS else "\nAll UI checks passed.")
     return 1 if FAILS else 0
 

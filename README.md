@@ -41,13 +41,14 @@ it and writes your `.ips`/`.bps`. Rebuilding the template untouched gives
 
 ## What you can do
 
-- **Classes** — the class list starts with the **player classes** (1–29: the classes a unit can
-  change into, plus their female variants 2, 4, 6, 8, 10, 12, 20, and the class names they show)
-  and the **four free class slots 60–63**. Edit their name, help text, requirements, growth,
-  combat stats, appearance or class-change tree/flags, or create a new class in one of the four
-  free slots from a template (Soldier, Knight, Warlock, ...). The **Advanced** switch (sidebar,
-  remembered between sessions) shows the other 45 rows — monsters, enemies and special/NPC
-  classes — and the low-level fields: **Class tree**, **Race / class kind**, **Flags**, the hidden
+- **Classes** — the class list starts with the **player classes** 1–22 (the human classes: the
+  15 male-tree rows and their female variants 2, 4, 6, 8, 10, 12, 20) and the **four free class
+  slots 60–63** — 26 rows. Edit their name, help text, requirements, growth, combat stats,
+  appearance or class-change tree/flags, or create a new class in one of the four free slots
+  from a template (Soldier, Knight, Warlock, ...). The **Advanced** switch (sidebar, remembered
+  between sessions) shows the other 59 rows — row 0 (`None`), 23–59 (monsters, enemies and other
+  special rows) and the named in-use rows 66–76 and 77–84 — and the low-level fields: **Class
+  tree**, **Race / class kind**, **Flags**, the hidden
   requirement bytes (Extra A/B, Pre A/B) and combat bytes x55/x56. A hidden class that has been
   edited stays in the list with an *edited* badge even with Advanced off, so work is never lost.
   New classes appear at the end of the class-change grid (both the male-tree and the female-tree
@@ -71,7 +72,7 @@ it and writes your `.ips`/`.bps`. Rebuilding the template untouched gives
   classes 60–63 reuse **class 22's** chibi — exactly what the grid draws — and the caption says so;
   female-tab classes, monsters and unused rows have no preview yet. `Appearance` (art class) picks
   the portrait/palette triple, a different layer — it does not change the grid chibi.
-- **Items** — 200 slots: edit vanilla items 0–199 (name, help text, price, kind, weight, power,
+- **Items** — 200 slots: edit vanilla items 0–191 (name, help text, price, kind, weight, power,
   stat bonuses, resistances, shop stock) or create a new item in one of the eight free slots
   **192–199** from a template. A new item's icon is the slot's own picture — item 197 shows icon
   197. Help texts that are identical **share one help id** — give several items the exact same
@@ -85,7 +86,8 @@ it and writes your `.ips`/`.bps`. Rebuilding the template untouched gives
   that folder are moved to `mod\disabled\` (one mod at a time; the game loads the single file in
   `mod\`). Remove the file to go back to the vanilla game.
 - Projects are saved as JSON in `projects/` (New / Open / Save as; the last build is autosaved).
-  **Open → ExampleMod** is the demo / template project described above.
+  **Open → ExampleMod** is the demo / template project described above. The build validates the
+  model strictly: unknown fields are rejected, and the error names the field and the allowed ones.
 - The **ROM** tab shows which ROM is loaded (auto-found at `%APPDATA%\KnightOfLodisRecomp\totkol.gba`
   or `data\totkol.gba`), lets you pick another path, or upload a copy. The file must be the USA ROM
   (sha1 `85a46320…`).
@@ -104,10 +106,14 @@ end of the image:
 the nine unused vanilla name ids are used first (in order: classes, then items); further names get
 **ids 489–1318** — the build moves the 830 character-name strings to the patch tail (they are
 referenced only by their own pointer table, which is retargeted) and frees those name ids that way.
+The name ids cannot run out in practice: at most 285 distinct names can be needed in one build
+(12 new entries + 273 shared-name splits) against 839 available (9 vanilla + 830 extended).
 Help texts use the 26 spare ids first (384–399, 230, 238, 246, 254, 291–296); when a 27th new text
 would be needed the build stops and asks for a shared text or another entry — a data-only mod on
-the stock game has no more than these 26 slots. **No game code bytes are ever changed** — the mod
-loader rejects that; the studio also validates every changed range. Details:
+the stock game has no more than these 26 slots. **No instruction bytes are ever changed**: the
+build writes data tables and retargets the literal pointer words the game reads in its code pools
+(28 data words, 112 B, when the help/T1/T2/8-list tables move); the recompiler's code check
+accepts those data words, and the studio validates every changed range. Details:
 `ExampleMod/technical/BUILD.md` (file format, offsets, pool words, validators) and
 `ExampleMod/technical/REPORT.md` (the full reverse-engineering notes); `CONTRACT.md` is the
 internal model/API spec.
@@ -125,6 +131,7 @@ Knight of Lodis Mod Studio/
   engine.py                        model reader, patch builder, icon + class-sprite renderer (stdlib)
   ui/                              index.html, app.js, style.css (offline, no CDN)
   CONTRACT.md                      model + API + encoding spec
+  LICENSE                          PolyForm Noncommercial License 1.0.0
   README.md                        this file
   docs/RELEASE-1.0.0.md            what is in this release
   QA-1.5.0-stock-game.md           the in-game QA report of the ExampleMod patch on stock 1.5.0
@@ -157,7 +164,8 @@ Knight of Lodis Mod Studio/
 | `screenshots/studio-09-advanced.png` | Advanced on: all 85 slots and the low-level fields (class tree, race, flags, extra bytes) |
 | `screenshots/studio-10-class-chibi.png` | Swordmaster's class sprite (the 16×32 figure the class-change grid draws), list thumbnails and the live art-class caption |
 
-(These are captured by `tests/test_ui_playwright.py` on the running app.)
+(Captured by `tests/test_ui_playwright.py` on the running app with `KOL_REFRESH_SCREENSHOTS=1`;
+a plain test run writes its shots to `out/ui-shots/`.)
 
 In-game result of a studio-built patch (headless runs, see `tests/INGAME-VERIFICATION.md`):
 
@@ -184,9 +192,10 @@ In-game result of a studio-built patch (headless runs, see `tests/INGAME-VERIFIC
 - Class changes: in Organize or a unit's status window, open the R menu → **Class**; the new
   classes are the last cells of the grid. The grid lays its two rows out in columns from the
   tab's list (column k = entries 2k above and 2k+1 below; the new classes start at column 7), so
-  the new content fills columns 7 onwards on the male-tree tab — 4 new classes take 2 columns ×
-  2 rows (18 cells in all, 9 columns; the grid holds up to 32 cells). The grid opens with the
-  hand on your current class; Right moves through the allowed cells and Down moves to the other
+  the new content fills columns 7 onwards on the male-tree tab — the studio appends its 4 new
+  classes to the end of the grid lists, giving 18 cells in all (9 columns; the data layout holds
+  up to 32 entries). The grid opens with the hand on your current class; Right moves through the
+  allowed cells and Down moves to the other
   class of the column — verified in-game on the stock 1.5.0 release: the grid shows the four
   new classes, CHECK appears for Templar/Berserker and **the change to Templar completes**
   (unit class byte = 61); Spellblade/Archmage were not individually changed in that session.
@@ -216,7 +225,7 @@ In-game result of a studio-built patch (headless runs, see `tests/INGAME-VERIFIC
   character-name pool moved and its 830 pointers retargeted).
 - **Studio** — `tests/test_studio_e2e.py` (HTTP API: ROM, build, downloads, install, projects,
   icons; the golden build equals the delivered `.ips`/`.bps`/patched ROM) and
-  `tests/test_ui_playwright.py` (Edge headless: ROM load → edit a vanilla class → edit a vanilla
+  `tests/test_ui_playwright.py` (Chromium or Edge headless: ROM load → edit a vanilla class → edit a vanilla
   item → create a new class → create a new item → shop stock → Build → Install).
 - **In the game** — the `ExampleMod/` template patch (the same model the studio builds) is loaded
   by KoL Recomp 1.5.0 through the `mod\` folder and checked headless; the full list, screenshots
@@ -234,13 +243,15 @@ In-game result of a studio-built patch (headless runs, see `tests/INGAME-VERIFIC
 
 ## Limits (inherent to the data-only approach)
 
-- **At most 4 new classes on the stock 1.5.0 game.** The class table has 85 rows and 14 unused
-  placeholder rows ("None"), but only **60–63** work on the stock game: the class-change grid's
-  picture routine (`0x08143530`) never returns for ids 64, 65 and 77–84 (it does for 66–76), so
-  putting a class in one of those slots makes the stock class-change screen **hang**. The studio
-  therefore offers only 60–63. (The Enhanced Edition fork of KoL Recomp 1.6.0 makes all 14 slots
-  usable with a class-picture hook; that fork is a separate project — this studio builds for the
-  stock game.) The class table is full after row 84.
+- **At most 4 new classes on the stock 1.5.0 game.** The class table has 85 rows; only seven of
+  them carry the `None` name — row 0 and rows 60–65 — and only **60–63** are free to use for new
+  classes on the stock game. The class-change grid's picture routine (`0x08143530`) never
+  returns for ids 64, 65 and 77–84, so putting a class in one of those slots makes the stock
+  class-change screen **hang**; rows 66–76 are named in-use classes (the routine returns for
+  them, but they are real classes, not free slots). The studio therefore offers only 60–63.
+  (The 1.6.0 Enhanced Edition fork of KoL Recomp adds a class-picture hook that makes all
+  fourteen rows 60–63, 64, 65 and 77–84 usable for new classes; that fork is a separate project
+  — this studio builds for the stock game.) The class table is full after row 84.
 - **At most 8 new items on the stock 1.5.0 game:** rows 192–199. IDs 200–203 (0xC8–0xCB) are the
   game's "made" items (Snapdragon swords) and cannot be ROM items; ids above 0xCB are not read as
   ROM items by the stock item accessor (`0x081437AC`) — the fork's item-accessor hook reads rows
@@ -277,8 +288,10 @@ In-game result of a studio-built patch (headless runs, see `tests/INGAME-VERIFIC
   lines per page.
 - Names and help texts are shared between records (class 1 and 2 are both "Soldier"; both
   genders of a class share a name; some items share a help id). Renaming **one** record of a
-  shared name needs a spare name id; with all 9 vanilla ids and the extended ids used up the
-  build refuses ("no free name id left"). Either rename **all** records that share the name to
+  shared name needs a spare name id. The build would stop ("no free name id left") only if every
+  id ran out — which cannot happen with the four class slots and eight item slots: at most 285
+  distinct names can be needed (12 new entries + 273 shared-name splits) against 839 ids (9
+  vanilla + 830 extended). Either rename **all** records that share the name to
   the same new text (then it is rewritten in place, e.g. classes 1 and 2 → "Squire"), or keep
   free slots for that — a vanilla-only project has all ids free. Shared help texts behave the
   same way; with the new-content project all spare help ids are used and the build reports
@@ -287,12 +300,13 @@ In-game result of a studio-built patch (headless runs, see `tests/INGAME-VERIFIC
   (`Appearance`), new items use the slot's own icon from the ROM's icon archive (items 192–199
   each have one).
 - **Recomp name limit (stock 1.5.0):** the stock recomp's own item-name overlay stops at name id
-  488 (`kNameCount = 489` in `src/kol_unit_data.cpp`). On 1.5.0 the three items that use name ids
-  489+ (197 Frost Orb, 198 Storm Crest, 199 Ember Crest) therefore show a blank name in the
-  recomp-drawn second-screen item box; the game's own screens (shop list, dialogs, help) show
-  their names correctly. The 1.6.0 Enhanced Edition fork raises `kNameCount` to 1319 for the USA
-  game, so recomp-drawn names appear there too (the studio's `screenshots/ingame-new-items-*`
-  and `ExampleMod/screenshots/19`–`21` were captured under stock 1.5.0 and show this caveat).
+  488 (`kNameCount = 489` in `src/kol_unit_data.cpp`, not part of this repository). On 1.5.0
+  the three items that use name ids 489+ (197 Frost Orb, 198 Storm Crest, 199 Ember Crest)
+  therefore show a blank name in the recomp-drawn second-screen item box; the game's own
+  screens (shop list, dialogs, help) show their names correctly. The 1.6.0 Enhanced Edition
+  fork (a separate project) raises `kNameCount` to 1319 for the USA game, so recomp-drawn names
+  appear there too. The caveat is visible in `ExampleMod/screenshots/19`–`21`; the studio's
+  `screenshots/ingame-new-items-*` show the game's own screens, which are unaffected.
 - New items are added to shop stock; they are not added to enemy drops, treasures or recipe
   tables (those live elsewhere and are not part of this studio).
 - The studio is built for the USA ROM and the stock 1.5.0 KoL Recomp loader; use the vanilla ROM
@@ -313,13 +327,18 @@ In-game result of a studio-built patch (headless runs, see `tests/INGAME-VERIFIC
 python studio.py --no-browser --port 8790   # run the server only
 python tests/test_engine.py                 # engine tests: golden rev7 + rev6, edits, rev7 items/names, chibi, errors (16 tests)
 python tests/test_studio_e2e.py             # server API e2e (ROM, build, downloads, install, projects, icons)
-python tests/test_ui_playwright.py          # browser e2e with Playwright + Edge (also writes screenshots/)
+python tests/test_ui_playwright.py          # browser e2e with Playwright + Chromium/Edge (shots: out/ui-shots/)
 ```
 
 The test scripts find the stock ROM themselves: env `KOL_BASE_ROM` if set, else
-`data\totkol.gba` in this folder, `%APPDATA%\KnightOfLodisRecomp\totkol.gba`, or the Documents roms
-folder. `tests/test_ui_playwright.py` needs Playwright and an installed Chromium/Edge
-(`pip install playwright`; no browser download needed for Edge).
+`%APPDATA%\KnightOfLodisRecomp\totkol.gba`, `data\totkol.gba` in this folder, or the stock ROM in
+your `Documents\Recomp\roms\GBA`, `Downloads` and `Games` folders (the first one that is the USA
+sha1 is used). If no stock ROM is found the scripts print a clear skip message and exit 0.
+`tests/test_ui_playwright.py` needs Playwright and an installed Chromium or Edge (`pip install
+playwright`; no browser download needed for Edge; env `KOL_UI_CHANNEL` picks a Chromium channel
+if needed). It writes its screenshots to `out/ui-shots/`; set `KOL_REFRESH_SCREENSHOTS=1` to
+refresh the tracked `screenshots/` instead. The e2e and UI tests work in throwaway temporary
+folders and clean up what they create.
 
 The engine needs the stock ROM only when you call it (`load_rom`). `engine.build` returns the IPS,
 BPS and patched ROM bytes plus a report; the studio's HTTP API wraps it. The earlier hand-built
@@ -332,3 +351,23 @@ The **1.6.0 Enhanced Edition** fork of Knight of Lodis Recomp (a separate projec
 of these limits with small program hooks: 14 new-class slots, item ids up to 255, name ids to 1318
 in the recomp's own UI, and help ids 696–1279. This studio builds for the **stock 1.5.0 game**;
 patches it builds are data-only and load on both.
+
+## License and credits
+
+The studio is licensed under the **PolyForm Noncommercial License 1.0.0** ([`LICENSE`](LICENSE)),
+the same license as Knight of Lodis Recomp and gbarecomp: free to use, change and share for any
+noncommercial purpose, not for sale or other commercial use. The ExampleMod patches, its
+technical notes and screenshots, and the studio's own code, docs and screenshots come under the
+same license.
+
+This is a fan-made tool, not affiliated with or endorsed by Nintendo, Quest, Square Enix or the
+Knight of Lodis Recomp authors. *Tactics Ogre: The Knight of Lodis*, its ROM, the Game Boy
+Advance BIOS and all game assets remain the property of their respective owners and are not
+distributed here — you use your own USA ROM.
+
+Built for **Knight of Lodis Recomp** 1.5.0
+([lucdubois/KnightOfLodisRecomp](https://github.com/lucdubois/KnightOfLodisRecomp)); its
+recompiler framework is **gbarecomp**
+([lucdubois/gbarecomp](https://github.com/lucdubois/gbarecomp), upstream
+[mstan/gbarecomp](https://github.com/mstan/gbarecomp) by Matthew Stan and the projects it
+credits). The studio's patch format and the mod loader it targets are the parent project's.

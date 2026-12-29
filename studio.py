@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Knight of Lodis Mod Studio - local web app server.
 
-    python tools/kol_studio/studio.py [--port 8790] [--no-browser] [--rom PATH]
+    python studio.py [--port 8790] [--no-browser] [--rom PATH]
 
 Serves ui/ and the JSON API described in CONTRACT.md; all work is local (no network,
 no dependencies beyond the Python standard library).
@@ -14,6 +14,7 @@ import json
 import os
 import re
 import shutil
+import socket
 import sys
 import threading
 import time
@@ -30,10 +31,67 @@ PROJ_DIR = STUDIO_DIR / "projects"
 UI_DIR = STUDIO_DIR / "ui"
 sys.path.insert(0, str(STUDIO_DIR))
 
-VERSION = "1.0"
+VERSION = "1.0.0"
 APP_ID = "KnightOfLodisRecomp"
 BASE_SHA1 = "85a46320a31f16f5c6dda27fc094edd078dbe43d"
 MAX_BODY = 64 * 1024 * 1024  # 64 MiB (ROM upload / big models)
+LOOPBACK_HOSTS = ("127.0.0.1", "localhost", "[::1]")
+
+# Held open for the life of the process so a second studio window (double-clicked launcher,
+# second tab, ...) does not share the same project/mod folders.  Per game folder (%APPDATA%).
+_INSTANCE_LOCK = None
+
+
+def _acquire_instance_lock() -> bool:
+    """One studio per game folder.  Returns False when another one holds the lock."""
+    global _INSTANCE_LOCK
+    try:
+        d = user_data_dir()
+        d.mkdir(parents=True, exist_ok=True)
+        f = open(d / "studio.lock", "a+b")
+    except OSError:
+        return True  # cannot write the game folder (read-only profile?) - do not block the app
+    try:
+        f.seek(0)
+        f.write(b"k")
+        f.flush()
+        f.seek(0)
+        if os.name == "nt":
+            import msvcrt
+
+            msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+
+            fcntl.flock(f.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        f.close()
+        return False
+    _INSTANCE_LOCK = f
+    return True
+
+
+def _is_loopback_host(host: str) -> bool:
+    host = (host or "").strip().lower()
+    if host.startswith("["):
+        # [::1]:port / [::1]
+        end = host.find("]")
+        return end != -1 and host[: end + 1] in LOOPBACK_HOSTS
+    return any(host == h or host.startswith(h + ":") for h in ("127.0.0.1", "localhost"))
+
+
+def _origin_ok(origin: str) -> bool:
+    """An Origin value the studio's own page would send (same loopback host, any port)."""
+    origin = (origin or "").strip().lower()
+    if not origin or origin == "null":
+        return False
+    if "://" not in origin:
+        return False
+    scheme, rest = origin.split("://", 1)
+    if scheme not in ("http", "https"):
+        return False
+    netloc = rest.split("/", 1)[0]
+    return _is_loopback_host(netloc)
 
 
 def appdata() -> Path:
@@ -72,6 +130,11 @@ def rom_candidates() -> list[Path]:
             return
         if rp.is_file() and rp.suffix.lower() == ".gba" and rp not in cands:
             cands.append(rp)
+
+    # 0. explicit override (tests, or a ROM kept somewhere unusual)
+    env_rom = os.environ.get("KOL_BASE_ROM")
+    if env_rom:
+        add(Path(env_rom).expanduser())
 
     # 1. what the desktop game already uses
     add(user_data_dir() / "totkol.gba")
@@ -236,6 +299,58 @@ def report_for_json(report: dict) -> dict:
 class Handler(BaseHTTPRequestHandler):
     server_version = "KolStudio/" + VERSION
     protocol_version = "HTTP/1.1"
+    timeout = 60  # drop a stalled connection instead of holding a thread forever
+
+    # ---- request guard: only the studio's own loopback page may talk to us ----
+    def _guard(self) -> bool:
+        """Reject anything that is not a same-origin request from the local studio page.
+
+        - Host must be a loopback name (127.0.0.1 / localhost / [::1]) - a page on another
+          host name (DNS rebinding) gets 403.
+        - Writes (POST/DELETE) must not carry a foreign Origin / Sec-Fetch-Site; and a POST
+          must be JSON (or, for the ROM upload, octet-stream) so a cross-site form/text-body
+          request cannot reach them (browsers preflight JSON cross-origin and we do not
+          answer CORS).
+        """
+        if not _is_loopback_host(self.headers.get("Host") or ""):
+            self._send(403, b"forbidden host", "text/plain")
+            return False
+        if self.command in ("POST", "DELETE", "PUT", "PATCH"):
+            origin = self.headers.get("Origin")
+            if origin is not None and not _origin_ok(origin):
+                self._send(403, b"forbidden origin", "text/plain")
+                return False
+            sfs = (self.headers.get("Sec-Fetch-Site") or "").strip().lower()
+            if sfs and sfs not in ("same-origin", "none"):
+                self._send(403, b"forbidden", "text/plain")
+                return False
+            if self.command in ("POST", "PUT", "PATCH"):
+                ctype = (self.headers.get("Content-Type") or "").split(";")[0].strip().lower()
+                upload = urllib.parse.urlparse(self.path).path == "/api/rom/upload"
+                allowed = ("application/octet-stream", "application/json") if upload else ("application/json",)
+                if ctype not in allowed:
+                    self._send(415, b"content type must be application/json", "text/plain")
+                    return False
+        return True
+
+    def _method_not_allowed(self) -> None:
+        path = urllib.parse.urlparse(self.path).path
+        if path.startswith("/api/"):
+            self._json({"ok": False, "error": "method not allowed"}, status=405)
+        else:
+            self._send(405, b"method not allowed", "text/plain")
+
+    def do_HEAD(self):  # noqa: N802
+        self._method_not_allowed()
+
+    def do_OPTIONS(self):  # noqa: N802
+        self._method_not_allowed()
+
+    def do_PUT(self):  # noqa: N802
+        self._method_not_allowed()
+
+    def do_PATCH(self):  # noqa: N802
+        self._method_not_allowed()
 
     # ---- low level helpers ----
     def log_message(self, fmt, *args):  # quiet the console, keep errors readable
@@ -315,13 +430,15 @@ class Handler(BaseHTTPRequestHandler):
 
     # ---- verbs ----
     def do_GET(self):  # noqa: N802
+        if not self._guard():
+            return
         path, q = self._path()
         try:
             if path in ("/", "/index.html", "/app.js", "/style.css", "/favicon.ico"):
                 if self._serve_static(path):
                     return
                 if path in ("/", "/index.html"):
-                    self._send(200, b"<h1>Knight of Lodis Mod Studio</h1><p>ui/ is missing. Run from tools/kol_studio.</p>", "text/html; charset=utf-8")
+                    self._send(200, b"<h1>Knight of Lodis Mod Studio</h1><p>ui/ is missing. Run <code>python studio.py</code> from the studio folder.</p>", "text/html; charset=utf-8")
                     return
                 self._send(404, b"not found", "text/plain")
                 return
@@ -397,6 +514,8 @@ class Handler(BaseHTTPRequestHandler):
                 traceback.print_exc()
 
     def do_POST(self):  # noqa: N802
+        if not self._guard():
+            return
         path, q = self._path()
         try:
             if path == "/api/rom":
@@ -428,10 +547,16 @@ class Handler(BaseHTTPRequestHandler):
                 traceback.print_exc()
 
     def do_DELETE(self):  # noqa: N802
+        if not self._guard():
+            return
         path, q = self._path()
         try:
             if path.startswith("/api/projects/"):
-                name = clean_project_name(path[len("/api/projects/"):])
+                suffix = path[len("/api/projects/"):]
+                if not suffix.strip():
+                    self._err("project name missing")
+                    return
+                name = clean_project_name(suffix)
                 f = PROJ_DIR / f"{name}.json"
                 if f.is_file():
                     f.unlink()
@@ -487,11 +612,18 @@ class Handler(BaseHTTPRequestHandler):
         ensure_dirs()
         data = self._read_body()
         dest = DATA_DIR / "totkol.gba"
-        dest.write_bytes(data)
         try:
             res = S.load_rom_bytes(data, str(dest))
         except Exception as e:  # noqa: BLE001
+            # validation failed: the stored ROM file is left exactly as it was
             self._err(str(e))
+            return
+        try:
+            tmp = dest.with_name(dest.name + ".part")
+            tmp.write_bytes(data)
+            os.replace(tmp, dest)
+        except OSError as e:
+            self._err(f"could not store the ROM in data/: {e}")
             return
         self._json(res)
 
@@ -523,10 +655,10 @@ class Handler(BaseHTTPRequestHandler):
             with S.lock:
                 S.last_build = {"name": name, "ips": res.get("ips"), "bps": res.get("bps"), "rom": res.get("rom"), "report": res.get("report")}
                 S.last_model = json.loads(json.dumps(model))
-            try:
-                write_artifacts(res, name)
-            except Exception as e:  # noqa: BLE001
-                res["errors"] = res["errors"] + [f"could not write out/: {e}"]
+                try:
+                    write_artifacts(res, name)
+                except Exception as e:  # noqa: BLE001
+                    res["errors"] = res["errors"] + [f"could not write out/: {e}"]
         self._json({"ok": res["ok"], "errors": res["errors"], "report": res.get("report") or {}, "name": name})
 
     def _api_install(self) -> None:
@@ -552,24 +684,29 @@ class Handler(BaseHTTPRequestHandler):
         except Exception as e:  # noqa: BLE001
             res["errors"] = res["errors"] + [f"could not write out/: {e}"]
         md = mod_dir()
-        try:
-            md.mkdir(parents=True, exist_ok=True)
+        moved: list[str] = []
+        # The mod-folder swap (move the old patch aside, write the new one) is one step under
+        # the session lock so two installs at once cannot leave several patches active.
+        with S.lock:
             target = md / f"{name}.ips"
-            moved: list[str] = []
-            others = [p for p in md.iterdir() if p.is_file() and p.name.lower() != target.name.lower() and p.suffix.lower() in (".ips", ".bps", ".ups")]
-            if others:
-                dis = md / "disabled"
-                dis.mkdir(exist_ok=True)
-                for p in others:
-                    dest = dis / p.name
-                    if dest.exists():
-                        dest = dis / f"{p.stem}-{int(time.time())}{p.suffix}"
-                    shutil.move(str(p), str(dest))
-                    moved.append(dest.name)
-            target.write_bytes(res["ips"])
-        except Exception as e:  # noqa: BLE001
-            self._json({"ok": False, "errors": [f"could not install into {md}: {e}"], "report": res.get("report") or {}})
-            return
+            try:
+                md.mkdir(parents=True, exist_ok=True)
+                others = [p for p in md.iterdir() if p.is_file() and p.name.lower() != target.name.lower() and p.suffix.lower() in (".ips", ".bps", ".ups")]
+                if others:
+                    dis = md / "disabled"
+                    dis.mkdir(exist_ok=True)
+                    for p in others:
+                        dest = dis / p.name
+                        if dest.exists():
+                            dest = dis / f"{p.stem}-{int(time.time())}{p.suffix}"
+                        shutil.move(str(p), str(dest))
+                        moved.append(dest.name)
+                tmp = target.with_name(target.name + ".part")
+                tmp.write_bytes(res["ips"])
+                os.replace(tmp, target)
+            except Exception as e:  # noqa: BLE001
+                self._json({"ok": False, "errors": [f"could not install into {md}: {e}"], "report": res.get("report") or {}})
+                return
         self._json(
             {
                 "ok": True,
@@ -630,8 +767,11 @@ class Handler(BaseHTTPRequestHandler):
                 png = engine.icon_png(S.rom_bytes, iid)
             except Exception:  # noqa: BLE001
                 png = b""
-            with S.lock:
-                S.icon_cache[iid] = png
+            if png:
+                with S.lock:
+                    if len(S.icon_cache) > 512:
+                        S.icon_cache.clear()
+                    S.icon_cache[iid] = png
         if not png:
             self._send(404, b"no icon", "text/plain")
             return
@@ -651,8 +791,11 @@ class Handler(BaseHTTPRequestHandler):
                 png = engine.class_chibi_png(S.rom_bytes, cid) or b""
             except Exception:  # noqa: BLE001
                 png = b""
-            with S.lock:
-                S.class_sprite_cache[cid] = png
+            if png:
+                with S.lock:
+                    if len(S.class_sprite_cache) > 128:
+                        S.class_sprite_cache.clear()
+                    S.class_sprite_cache[cid] = png
         if not png:
             self._send(404, b"no class sprite", "text/plain")
             return
@@ -666,6 +809,13 @@ def main() -> int:
     ap.add_argument("--rom", default="", help="preload this ROM path (optional)")
     args = ap.parse_args()
     ensure_dirs()
+    if not _acquire_instance_lock():
+        print("=" * 62)
+        print("  Knight of Lodis Mod Studio is already open for this game folder.")
+        print("  Close the other studio window (or tab) first, then start this one again.")
+        print("  (Two windows would share the same projects/ and mod/ folders.)")
+        print("=" * 62)
+        return 1
 
     if args.rom:
         try:
