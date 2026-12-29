@@ -4,6 +4,8 @@ A local browser app for making **classes and items** for *Tactics Ogre: The Knig
 
 No install, no dependencies: Python 3.10+ (standard library only) and a browser; everything runs locally on `127.0.0.1`. Your USA ROM is not included (SHA-1 `85a46320a31f16f5c6dda27fc094edd078dbe43d`). Patches are data-only—**no game code is modified**, only data tables and literal pointer words in code pools, so the recompiler's loader accepts them cleanly (`no code touched`).
 
+**Step-by-step install:** see the [Install step by step](https://github.com/hirizero/KnightOfLodisModStudio#install-step-by-step) section in the README — in short: download the zip, extract it, run `Knight of Lodis Mod Studio.cmd`, load your ROM, open `ExampleMod`, **Build patch → Install into game**, and restart the game.
+
 ## What's included
 
 - **Mod Studio** — [`studio.py`](../studio.py) (local server + installer), [`engine.py`](../engine.py) (ROM reader, patch builder, icon and class-sprite renderers), [`ui/`](../ui/) (offline HTML/JS/CSS), and [`Knight of Lodis Mod Studio.cmd`](../Knight%20of%20Lodis%20Mod%20Studio.cmd) launcher.

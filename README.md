@@ -8,13 +8,33 @@ A local browser app for editing and creating **classes and items** for *Tactics 
 |---|---|
 | ![New classes in the class-change grid](screenshots/ingame-new-classes-grid.png) | ![New items in the weapons shop tab](screenshots/ingame-new-items-shop.png) |
 
-## Quick Start
+## Install step by step
 
-1. **Launch the studio** — double-click [`Knight of Lodis Mod Studio.cmd`](Knight%20of%20Lodis%20Mod%20Studio.cmd) on Windows, or run `python studio.py` to open `http://127.0.0.1:8790/` in your browser.
-2. **Load your USA ROM** — the studio auto-detects `%APPDATA%\KnightOfLodisRecomp\totkol.gba` or `data\totkol.gba`, or lets you pick/upload a copy. It must be the vanilla USA ROM (SHA-1 `85a46320a31f16f5c6dda27fc094edd078dbe43d`); the ROM is not included.
-3. **Open `ExampleMod` or edit vanilla data** — choose **Open → ExampleMod** (`projects/ExampleMod.json`) to explore a working template with 4 new classes and 8 new items, or edit any vanilla class/item directly.
-4. **Build & Install** — click **Build patch** to validate and generate `out/<name>.ips`, `.bps`, `.gba`, and `.report.txt`, then click **Install into game** to copy the `.ips` into `%APPDATA%\KnightOfLodisRecomp\mod\` (older patches are moved to `mod\disabled\`). Modded runs get their own save files and save states (`totkol-<code>.sav`, `states-<code>/`); vanilla saves are untouched. Save states are bound to the ROM hash — a vanilla save state won't load on a modded ROM, and a modded one won't load on vanilla. Remove the patch from `mod\` to restore the vanilla game.
+### What you need
 
+1. **Windows 11** (what it was tested on) and **Python 3.10+** (3.12 tested) — check `python --version` or `py --version`. If Python is missing, install it from python.org and tick *Add python.exe to PATH*; the launcher tries `py -3` first, then `python`.
+2. A **Chromium browser** — Edge is built into Windows, Chrome also works.
+3. **Knight of Lodis Recomp 1.5.0** (the stock release) installed, with your **USA ROM** (SHA-1 `85a46320…`; the ROM is not included). If you have already played 1.5.0 on Windows, the game keeps a copy at `%APPDATA%\KnightOfLodisRecomp\totkol.gba`; the studio finds it automatically.
+
+### 1. Install the studio
+
+1. Open the [1.0.0 release](https://github.com/hirizero/KnightOfLodisModStudio/releases/tag/v1.0.0) → **Assets** → download `KnightOfLodisModStudio-1.0.0.zip` (optionally also the `.sha256`; check with `certutil -hashfile KnightOfLodisModStudio-1.0.0.zip SHA256`).
+2. **Extract** the zip into a normal folder (e.g. `Documents\KnightOfLodisModStudio`). Don't run it from inside the zip.
+3. Double-click **`Knight of Lodis Mod Studio.cmd`**. It starts the local server and opens your browser at `http://127.0.0.1:8790/`. If double-clicking does nothing, open a terminal in that folder and run `python studio.py`.
+4. First load: the studio picks up the ROM automatically if it finds `%APPDATA%\KnightOfLodisRecomp\totkol.gba` or `data\totkol.gba`. Otherwise go to the **ROM** tab → click a candidate under *Found on this computer*, or paste the ROM path / upload the file (the vanilla USA ROM, 8 MiB, `85a46320…`).
+5. Click the **Classes** tab — you should see the vanilla classes (Soldier, Ninja, …). That is all the installation; it is a local web app with no dependencies beyond Python and the browser.
+
+### 2. Install a mod into the game (the included ExampleMod, or your own)
+
+6. In the studio: **Open → ExampleMod** (the bundled template: 4 new classes + 8 new items), or make your own: edit classes/items, create a new class in free slot `60–63`, a new item in `192–199`, and pick its shop tier on the item or in the **Shop stock** tab.
+7. Go to **Build & Install → Build patch**. It validates, then produces `out/<name>.ips`, `.bps`, `.gba` and `.report.txt` (the report lists changed bytes/ranges, name/description ids and notes).
+8. Type a **Mod name** (e.g. `ExampleMod`) → **Install into game**. This copies `<name>.ips` into `%APPDATA%\KnightOfLodisRecomp\mod\`; any older patch there is moved to `mod\disabled\` — only one patch is active at a time. Manual route: copy `ExampleMod/NewClassesAndItems.ips` into that `mod\` folder yourself.
+9. **Restart Knight of Lodis Recomp completely.** The patch is applied when the game starts; the setup screen's Mod box, or **Options > Enhancements > Mod**, shows the active patch (the game log confirms `no code touched`).
+10. **Play:** new classes are under **Organize → select a unit → R → Class** — the last two columns of the class-change grid (requirements apply, e.g. Templar wants STR 51, AGI 53 and the *Knight's Certificate*; or set **Class tree: Both trees** to let any unit change). New items sold in **tier 0** (the first shop, Solea): weapons *Dawnblade, Thunderpike, Earthshaker*; armor *Astral Robe*; accessories *Sage's Ring, Frost Orb, Storm Crest, Ember Crest* — scroll the lists.
+11. **To undo:** **Options > Enhancements > Mod → Remove mod** (or move the `.ips` out of `mod\`), restart — the vanilla game is back, unchanged. Modded runs have their own save and save-state folder (`totkol-<code>.sav`, `states-<code>/`); save states don't transfer between vanilla and modded, and vanilla save files stay untouched.
+12. **To switch mods:** install the new one (the previous moves to `mod\disabled\`), restart.
+
+**Worth knowing:** on stock 1.5.0 you get max 4 new classes / 8 new items and 26 new descriptions; the in-shop description box shows only the first two lines (Recomp's second-screen card shows the full text); the last 3 item slots (`197–199`) show blank names in Recomp's optional second-screen item box, while the game's own screens show them normally. See **Limits** below.
 ## Features
 
 - **Classes** — edit player classes `1–22` (with female-variant markers) or create up to 4 new classes in free slots `60–63` from a template. Includes a class-change sprite preview (for standard male-tree classes), plus an **Advanced** toggle (sidebar) that reveals all 85 rows and low-level fields (class tree, race, flags, and extra bytes).
