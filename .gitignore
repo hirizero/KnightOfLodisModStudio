@@ -1,0 +1,11 @@
+# Python bytecode
+__pycache__/
+*.pyc
+
+# Your ROM copy and the studio's working folders - never part of the repository
+/data/
+/out/
+/projects/autosave.json
+
+# Local release products
+/release/

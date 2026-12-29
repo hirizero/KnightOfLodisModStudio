@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Knight of Lodis Mod Studio</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23161b24'/%3E%3Cpath d='M9 24h14v-2H9zm2-3h10l1-7-4 3-2-6-2 6-4-3z' fill='%23e0b45c'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <div class="app" id="app">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 32 32" width="30" height="30" aria-hidden="true">
+            <path d="M9 25h14v-2.2H9zm1.5-4h11l1.2-8.2-4.3 3.2L16 8.4l-2.4 7.6-4.3-3.2z" fill="currentColor"/>
+          </svg>
+        </div>
+        <div class="brand-text">
+          <h1>Knight of Lodis <span>Mod Studio</span></h1>
+          <p class="tagline">Class &amp; item editor for <em>Tactics Ogre: The Knight of Lodis</em> (USA)</p>
+        </div>
+      </div>
+      <div class="topbar-actions">
+        <div class="btn-group">
+          <button type="button" class="btn" id="btn-new" data-action="project-new" title="Start a new project from the vanilla data">New</button>
+          <div class="dropdown" id="open-dropdown">
+            <button type="button" class="btn" id="btn-open" data-action="open-toggle" aria-haspopup="menu" aria-expanded="false" title="Open a saved project">
+              Open <span class="caret" aria-hidden="true">▾</span>
+            </button>
+            <div class="dropdown-menu" id="open-menu" role="menu" hidden></div>
+          </div>
+          <button type="button" class="btn primary" id="btn-save-as" data-action="project-save-as" title="Save the current model as a named project">Save as…</button>
+        </div>
+      </div>
+    </header>
+
+    <div class="statusbar" id="statusbar">
+      <div class="status-left">
+        <div class="chip" id="rom-chip"></div>
+      </div>
+      <div class="status-right">
+        <div class="chip project-chip" id="project-chip"></div>
+        <div class="autosave" id="autosave-note"></div>
+      </div>
+    </div>
+
+    <nav class="tabs" id="tabs" aria-label="Studio sections">
+      <button type="button" class="tab" data-action="tab" data-tab="classes" id="tab-btn-classes">
+        <span class="tab-ico" aria-hidden="true">♜</span> Classes
+      </button>
+      <button type="button" class="tab" data-action="tab" data-tab="items" id="tab-btn-items">
+        <span class="tab-ico" aria-hidden="true">⚔</span> Items
+      </button>
+      <button type="button" class="tab" data-action="tab" data-tab="stock" id="tab-btn-stock">
+        <span class="tab-ico" aria-hidden="true">⛁</span> Shop stock
+      </button>
+      <button type="button" class="tab" data-action="tab" data-tab="build" id="tab-btn-build">
+        <span class="tab-ico" aria-hidden="true">⚒</span> Build &amp; Install
+      </button>
+      <div class="tabs-spacer"></div>
+      <div class="tab-hint" id="tab-hint"></div>
+    </nav>
+
+    <main class="main" id="main">
+      <section id="view-loading" class="view">
+        <div class="loading-card">
+          <div class="spinner big" aria-hidden="true"></div>
+          <h2>Opening the studio…</h2>
+          <p class="muted" id="loading-note">Looking for your Knight of Lodis (USA) ROM…</p>
+        </div>
+      </section>
+
+      <section id="view-rom" class="view" hidden></section>
+      <section id="view-classes" class="view" hidden></section>
+      <section id="view-items" class="view" hidden></section>
+      <section id="view-stock" class="view" hidden></section>
+      <section id="view-build" class="view" hidden></section>
+    </main>
+
+    <footer class="footer">
+      <span>Everything runs locally on <code>127.0.0.1</code> — nothing leaves this computer.</span>
+      <span id="footer-version"></span>
+    </footer>
+  </div>
+
+  <div id="toast-root" class="toast-root" aria-live="polite"></div>
+  <script src="/app.js"></script>
+</body>
+</html>
