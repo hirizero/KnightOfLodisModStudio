@@ -19,7 +19,7 @@ A local browser app for editing and creating **classes and items** for *Tactics 
 ### 1. Install the studio
 
 1. Open the [1.0.0 release](https://github.com/hirizero/KnightOfLodisModStudio/releases/tag/v1.0.0) → **Assets** → download `KnightOfLodisModStudio-1.0.0.zip` (optionally also the `.sha256`; check with `certutil -hashfile KnightOfLodisModStudio-1.0.0.zip SHA256`).
-2. **Extract** the zip into a normal folder (e.g. `Documents\KnightOfLodisModStudio`). Don't run it from inside the zip.
+2. **Extract the whole zip** into a normal folder (e.g. `Documents\KnightOfLodisModStudio`) — right-click the zip → **Extract All**, so all files (`studio.py`, `engine.py`, `ui\`, `projects\` and the launcher) end up next to each other. Don't double-click the launcher from inside the zip: Windows copies only the `.cmd` to a temp folder and it fails with `[Errno 2] No such file or directory` (`studio.py` not found).
 3. Double-click **`Knight of Lodis Mod Studio.cmd`**. It starts the local server and opens your browser at `http://127.0.0.1:8790/`. If double-clicking does nothing, open a terminal in that folder and run `python studio.py`.
 4. First load: the studio picks up the ROM automatically if it finds `%APPDATA%\KnightOfLodisRecomp\totkol.gba` or `data\totkol.gba`. Otherwise go to the **ROM** tab → click a candidate under *Found on this computer*, or paste the ROM path / upload the file (the vanilla USA ROM, 8 MiB, `85a46320…`).
 5. Click the **Classes** tab — you should see the vanilla classes (Soldier, Ninja, …). That is all the installation; it is a local web app with no dependencies beyond Python and the browser.
